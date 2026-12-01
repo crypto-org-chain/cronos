@@ -7,10 +7,15 @@ import (
 	"errors"
 	"math/big"
 	"testing"
+	"time"
 
 	"filippo.io/age"
+	abci "github.com/cometbft/cometbft/abci/types"
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	cmttypes "github.com/cometbft/cometbft/types"
 	cronosmempool "github.com/crypto-org-chain/cronos/app/mempool"
+	cronoskeeper "github.com/crypto-org-chain/cronos/x/cronos/keeper"
+	cronostypes "github.com/crypto-org-chain/cronos/x/cronos/types"
 	"github.com/stretchr/testify/require"
 	protov2 "google.golang.org/protobuf/proto"
 
@@ -197,6 +202,63 @@ func TestSetBlockListRetriesAfterFailure(t *testing.T) {
 	require.NoError(t, h.SetBlockList(valid))
 	_, ok := h.blocklist[blocked]
 	require.True(t, ok)
+}
+
+func TestBlockListFollowsCommittedState(t *testing.T) {
+	identity, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name             string
+		blockedAtHeight1 bool
+		blockedAtHeight2 bool
+		commitHeight2    bool // otherwise height 2 stays uncommitted, as in an aborted optimistic round
+		expBlocked       bool
+	}{
+		{name: "uncommitted store is not applied", blockedAtHeight2: true},
+		{name: "committed store is applied", blockedAtHeight2: true, commitHeight2: true, expBlocked: true},
+		{name: "uncommitted clear keeps the committed list", blockedAtHeight1: true, expBlocked: true},
+		{name: "committed clear empties the list", blockedAtHeight1: true, commitHeight2: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := sdk.AccAddress(bytes.Repeat([]byte{0x2}, 20)).String()
+			app := Setup(t, admin)
+			h := app.blockProposalHandler
+			h.Identity = identity
+			blocked, err := h.addressCodec.BytesToString(bytes.Repeat([]byte{0x1}, 20))
+			require.NoError(t, err)
+
+			// Stores the list before FinalizeBlock so its EndBlocker sees it, as optimistic execution would.
+			runBlock := func(ctx sdk.Context, withBlocked bool) {
+				list := encryptBlockList(t, identity.Recipient())
+				if withBlocked {
+					list = encryptBlockList(t, identity.Recipient(), blocked)
+				}
+				_, err := cronoskeeper.NewMsgServerImpl(app.CronosKeeper).StoreBlockList(ctx, cronostypes.NewMsgStoreBlockList(admin, list))
+				require.NoError(t, err)
+				_, err = app.FinalizeBlock(&abci.RequestFinalizeBlock{Height: ctx.BlockHeight(), Time: ctx.BlockTime()})
+				require.NoError(t, err)
+			}
+
+			// Height 1 reuses InitChain's finalize state; NewNextBlockContext would reset it.
+			runBlock(app.NewContextLegacy(false, cmtproto.Header{Height: 1, Time: time.Unix(1, 0)}), tc.blockedAtHeight1)
+			_, err = app.Commit()
+			require.NoError(t, err)
+			_, ok := h.blocklist[blocked]
+			require.Equal(t, tc.blockedAtHeight1, ok)
+
+			runBlock(app.NewNextBlockContext(cmtproto.Header{ChainID: TestAppChainID, Height: 2, Time: time.Unix(2, 0)}), tc.blockedAtHeight2)
+			if tc.commitHeight2 {
+				_, err = app.Commit()
+				require.NoError(t, err)
+			}
+
+			_, ok = h.blocklist[blocked]
+			require.Equal(t, tc.expBlocked, ok)
+		})
+	}
 }
 
 func TestProtoSizeForTx(t *testing.T) {
