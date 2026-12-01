@@ -230,7 +230,7 @@ func TestBlockListFollowsCommittedState(t *testing.T) {
 			blocked, err := h.addressCodec.BytesToString(bytes.Repeat([]byte{0x1}, 20))
 			require.NoError(t, err)
 
-			// Stores the list before FinalizeBlock so its EndBlocker sees it, as optimistic execution would.
+			// Writes the list into the block's state, where a refresh from the block context (the old EndBlocker path) would pick it up.
 			runBlock := func(ctx sdk.Context, withBlocked bool) {
 				list := encryptBlockList(t, identity.Recipient())
 				if withBlocked {
