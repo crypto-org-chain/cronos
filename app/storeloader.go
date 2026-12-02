@@ -36,10 +36,7 @@ func MaxVersionUpgradeStoreLoader(version, upgradeHeight int64, storeUpgrades *s
 		if loaded == upgradeHeight-1 {
 			return ms.LoadVersionAndUpgrade(loaded, storeUpgrades)
 		}
-		// Loading below the block before the upgrade either halts in x/upgrade (once state holds an earlier
-		// upgrade or the plan) or replays the upgrade block without the store upgrades and forks, so fail early
-		// with recovery advice when either side has reached it. When versiondb lags, loading the uncapped latest
-		// instead fails the post-load versiondb lag check. When both are behind, this relies on that x/upgrade halt.
+		// Below upgradeHeight-1 the upgrade block would replay without store upgrades and fork; fail early.
 		if loaded < upgradeHeight-1 {
 			switch {
 			case upgradeHeight <= last:

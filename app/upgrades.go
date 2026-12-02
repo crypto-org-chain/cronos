@@ -23,8 +23,7 @@ import (
 
 const planName = "v1.9"
 
-// RegisterUpgradeHandlers installs no store loader: v1.9 adds and deletes no stores (params stays mounted for historical queries).
-// An upgrade that adds or deletes stores must swap app.go's MaxVersionStoreLoader for MaxVersionUpgradeStoreLoader, so versiondb nodes keep their version cap.
+// RegisterUpgradeHandlers installs no store loader; an upgrade that adds or deletes stores must swap app.go's MaxVersionStoreLoader for MaxVersionUpgradeStoreLoader, so versiondb nodes keep their version cap.
 func (app *App) RegisterUpgradeHandlers() {
 	app.UpgradeKeeper.SetUpgradeHandler(planName,
 		func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
@@ -36,7 +35,6 @@ func (app *App) RegisterUpgradeHandlers() {
 			if err != nil {
 				return toVM, err
 			}
-			// After RunMigrations, so a copy of this migration a later ibc-go release registers runs first and this run keeps its result.
 			if err := app.migrateChannelSendSequences(sdkCtx); err != nil {
 				return toVM, fmt.Errorf("migrate ibc channel send sequences: %w", err)
 			}
@@ -51,8 +49,7 @@ func (app *App) RegisterUpgradeHandlers() {
 	)
 }
 
-// migrateChannelSendSequences runs the send-sequence migration ibc-go v11.2.1 ships but never registers.
-// Safe to repeat, but it cannot restore a sequence that a repeated upstream run already set to 0.
+// migrateChannelSendSequences runs the send-sequence migration ibc-go v11.2.1 ships but never registers. Safe to repeat.
 func (app *App) migrateChannelSendSequences(ctx sdk.Context) error {
 	// MigrateStore sets every channel without a v1 key to sequence 0, so copy an already-migrated sequence back first.
 	ibcStore := runtime.NewKVStoreService(app.keys[ibcexported.StoreKey])
@@ -106,18 +103,18 @@ func (app *App) updateStakingParams(ctx sdk.Context, update func(*stakingtypes.P
 	return nil
 }
 
-// blockHashHistoryGap returns why the EIP-2935 contract can't serve BLOCKHASH for the last header_hash_num blocks, or nil if it can.
+// blockHashHistoryGap returns why the EIP-2935 contract can't yet cover the heights HistoricalInfo serves (the last header_hash_num), or nil if it can.
 func (app *App) blockHashHistoryGap(ctx sdk.Context) error {
 	acct := app.EvmKeeper.GetAccount(ctx, ethparams.HistoryStorageAddress)
 	if acct == nil || !acct.IsContract() {
 		return errors.New("EIP-2935 history storage contract not deployed")
 	}
 	evmParams := app.EvmKeeper.GetParams(ctx)
-	// Strictly greater: each block's hash overwrites the slot of the height one window back.
+	// Strictly greater: each block's hash overwrites the slot one window back, so an equal window would drop the oldest of those heights.
 	if window := evmParams.EffectiveHistoryServeWindow(); window <= evmParams.HeaderHashNum {
 		return fmt.Errorf("history_serve_window %d must exceed header_hash_num %d", window, evmParams.HeaderHashNum)
 	}
-	// Contract-only read: GetHeaderHash also falls back to the legacy store, which HistoricalInfo backs up.
+	// Contract-only read: GetHeaderHash's legacy-store fallback would hide a gap.
 	upgradeHeight := uint64(ctx.BlockHeight())
 	for i := uint64(1); i <= evmParams.HeaderHashNum && i < upgradeHeight; i++ {
 		h := upgradeHeight - i
