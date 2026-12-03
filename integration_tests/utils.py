@@ -975,3 +975,8 @@ def swap_consensus_keys(cronos, key_files, apply_height):
         cronos.supervisorctl("start", names[i])
     for i in key_files:
         wait_for_port(ports.evmrpc_port(cronos.base_port(i)))
+        # CometBFT rejects broadcast_tx while the node block-syncs.
+        wait_for_fn(
+            f"node{i} to catch up",
+            lambda i=i: not comet_rpc(cronos, i, "status")["sync_info"]["catching_up"],
+        )

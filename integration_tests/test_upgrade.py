@@ -406,7 +406,6 @@ def check_mldsa65_rotation(c, path):
     addr = comet_validator(c, pubkey["key"])["address"]
     scanned = apply_height - 1
 
-    # the node may still be catching up when its RPC port opens
     def node2_signed():
         nonlocal scanned
         for height in range(scanned + 1, cli.block_height() + 1):

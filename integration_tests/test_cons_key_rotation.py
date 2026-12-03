@@ -170,7 +170,6 @@ def test_rotate_ed25519_to_mldsa65(cronos_rotation: Cronos, tmp_path):
         assert rotated["pub_key"]["type"] == "cometbft/PubKeyMlDsa65"
         new_addrs[i] = rotated["address"]
         assert old_addrs[i] not in addresses
-        # the rotated nodes may still be catching up past the apply height
         val = cli0.validator(clis[i].address("validator", bech="val"))
         val = val.get("validator") or val
         assert val["consensus_pubkey"] == {
