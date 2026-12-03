@@ -12,6 +12,7 @@
 
 ### Bug fixes
 
+* [#2278](https://github.com/crypto-org-chain/cronos/pull/2278) fix(deps): pin iavl to crypto-org-chain/iavl#6 for the fast index fixes.
 * [#2267](https://github.com/crypto-org-chain/cronos/pull/2267) fix(mempool): report an exact eth tx resend as ErrTxInMempoolCache instead of a replacement.
 * [#2251](https://github.com/crypto-org-chain/cronos/pull/2251) fix(mempool): fix data race on txs shared by the decode cache.
 * [#2254](https://github.com/crypto-org-chain/cronos/pull/2254) fix(mempool): keep block tx results and recheck staging independent of local mempool errors.
