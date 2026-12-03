@@ -975,3 +975,16 @@ def swap_consensus_keys(cronos, key_files, apply_height):
         cronos.supervisorctl("start", names[i])
     for i in key_files:
         wait_for_port(ports.evmrpc_port(cronos.base_port(i)))
+        wait_for_catch_up(cronos, i)
+
+
+def wait_for_catch_up(cronos, i, timeout=240):
+    """Wait until node i finishes block sync; CometBFT rejects broadcast_tx before."""
+
+    def caught_up():
+        try:
+            return not comet_rpc(cronos, i, "status")["sync_info"]["catching_up"]
+        except requests.RequestException:
+            return False
+
+    wait_for_fn(f"node{i} to catch up", caught_up, timeout=timeout)
