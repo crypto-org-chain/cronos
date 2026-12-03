@@ -33,6 +33,7 @@ from .utils import (
     swap_consensus_keys,
     update_validator_pubkey_types,
     wait_for_block,
+    wait_for_catch_up,
     wait_for_fn,
     wait_for_new_blocks,
     wait_for_port,
@@ -260,6 +261,7 @@ def exec(c, tmp_path_factory):
     print(cli.changeset_fixdata(f"{c.base_dir}/node0/data/versiondb", dry_run=True))
     c.supervisorctl("start", "cronos_777-1-node0")
     wait_for_port(ports.evmrpc_port(c.base_port(0)))
+    wait_for_catch_up(c, 0)
 
     to = "0x2D5B6C193C39D2AECb4a99052074E6F325258a0f"
     with pytest.raises(AssertionError) as err:
