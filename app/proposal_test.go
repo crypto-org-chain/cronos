@@ -204,6 +204,37 @@ func TestSetBlockListRetriesAfterFailure(t *testing.T) {
 	require.True(t, ok)
 }
 
+func TestSetBlockListWithoutUsableIdentity(t *testing.T) {
+	recipient, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	addressCodec := authcodec.NewBech32Codec("cosmos")
+	blocked, err := addressCodec.BytesToString(bytes.Repeat([]byte{0x1}, 20))
+	require.NoError(t, err)
+	blob := encryptBlockList(t, recipient.Recipient(), blocked)
+
+	testCases := []struct {
+		name     string
+		identity age.Identity
+		expErr   bool
+	}{
+		{"non-validator ignores the list", nil, false},
+		// A validator whose keyring key is missing or invalid still reports the decrypt failure.
+		{"validator without a key fails to decrypt", noneIdentity{}, true},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewProposalHandler(nil, tc.identity, addressCodec)
+			err := h.SetBlockList(blob)
+			if tc.expErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			require.Empty(t, h.blocklist)
+		})
+	}
+}
+
 func TestBlockListFollowsCommittedState(t *testing.T) {
 	identity, err := age.GenerateX25519Identity()
 	require.NoError(t, err)
@@ -230,7 +261,7 @@ func TestBlockListFollowsCommittedState(t *testing.T) {
 			blocked, err := h.addressCodec.BytesToString(bytes.Repeat([]byte{0x1}, 20))
 			require.NoError(t, err)
 
-			// Writes the list into the block's state, where a refresh from the block context (the old EndBlocker path) would pick it up.
+			// Writes into the uncommitted block state only.
 			runBlock := func(ctx sdk.Context, withBlocked bool) {
 				list := encryptBlockList(t, identity.Recipient())
 				if withBlocked {

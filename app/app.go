@@ -1301,6 +1301,10 @@ func (app *App) EndBlocker(ctx sdk.Context) (sdk.EndBlock, error) {
 // Reads the root store, never a block context: optimistic execution runs blocks that may be aborted,
 // and the in-memory blocklist is never rolled back.
 func (app *App) refreshBlockList() error {
+	// Nodes without an e2ee identity (non-validators) never apply the list, so skip the store read.
+	if app.blockProposalHandler.Identity == nil {
+		return nil
+	}
 	ctx := sdk.NewContext(app.CommitMultiStore(), cmtproto.Header{}, false, app.Logger())
 	return app.blockProposalHandler.SetBlockList(app.CronosKeeper.GetBlockList(ctx))
 }
