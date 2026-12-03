@@ -75,6 +75,8 @@ github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/cloudmock v0
 github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/cloudmock v0.56.0/go.mod h1:rqP9UEhOXv9WhQ7Gjz+G5y/pf8+BJZW5/Ts0AhE0PwE=
 github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping v0.56.0 h1:0YP0+/ixwu+Uqeu/FGiBZNQ19huiUxxiPXIc9WsLKuQ=
 github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping v0.56.0/go.mod h1:6ZZMQhZKDvUvkJw2rc+oDP90tMMzuU/J+5HG1ZmPOmE=
+github.com/JayT106/iavl v0.18.1-0.20261203150738-49dd6dca8920 h1:m2Y9M8CQJC7HELeDeIzxGDG4SDk3n3xOsdfAuUn6QbI=
+github.com/JayT106/iavl v0.18.1-0.20261203150738-49dd6dca8920/go.mod h1:AkRxCF6RnCYY6RCBIcHuDcNX+CrITqxY8ORxr2xqpEk=
 github.com/Knetic/govaluate v3.0.1-0.20171022003610-9aa49832a739+incompatible/go.mod h1:r7JcOSlj0wfOMncg0iLm8Leh48TZaKVeNIfJntJ2wa0=
 github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAwZ/2OOE=
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
@@ -273,8 +275,6 @@ github.com/cosmos/gogogateway v1.2.0/go.mod h1:iQpLkGWxYcnCdz5iAdLcRBSw3h7NXeOkZ
 github.com/cosmos/gogoproto v1.4.2/go.mod h1:cLxOsn1ljAHSV527CHOtaIP91kK6cCrZETRBrkzItWU=
 github.com/cosmos/gogoproto v1.7.2 h1:5G25McIraOC0mRFv9TVO139Uh3OklV2hczr13KKVHCA=
 github.com/cosmos/gogoproto v1.7.2/go.mod h1:8S7w53P1Y1cHwND64o0BnArT6RmdgIvsBuco6uTllsk=
-github.com/cosmos/iavl v1.2.9 h1:M9rWxqnvnCHb2LmsVLdZ9KGx24ak3q1+xsa/zVWertQ=
-github.com/cosmos/iavl v1.2.9/go.mod h1:AkRxCF6RnCYY6RCBIcHuDcNX+CrITqxY8ORxr2xqpEk=
 github.com/cosmos/ibc-go/v11 v11.2.1-rc1 h1:4GCJh2ERsF3kA35M/iCQ1agBv/s9Xk2PPbt6/asVByM=
 github.com/cosmos/ibc-go/v11 v11.2.1-rc1/go.mod h1:+tJjzNuHAE0ZpLduQMLRuPZWtgiBQ1yduH0j1GQumuk=
 github.com/cosmos/ics23/go v0.11.0 h1:jk5skjT0TqX5e5QJbEnwXIS2yI2vnmLOgpQPeM5RtnU=

@@ -384,6 +384,8 @@ replace (
 	github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261105212524-34b0a74b4248
 	// jt/v0.55.x-sync-v0.55.1 (crypto-org-chain/cosmos-sdk#1906, release/v0.55.x synced with v0.55.1)
 	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261118030422-b495f1d247db
+	// head of crypto-org-chain/iavl#6 (v1.2.9 + cosmos/iavl#1173, cosmos/iavl#1175), via the PR author's fork since Go can't fetch PR refs; switch to crypto-org-chain/iavl once it merges
+	github.com/cosmos/iavl => github.com/JayT106/iavl v0.18.1-0.20261203150738-49dd6dca8920
 	// master (crypto-org-chain/cronos-store#154 merged)
 	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261123153221-aaec48773d7d
 	github.com/crypto-org-chain/cronos-store/store => github.com/crypto-org-chain/cronos-store/store v0.0.0-20261123153221-aaec48773d7d
