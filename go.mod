@@ -280,7 +280,7 @@ require (
 	github.com/hashicorp/go-getter v1.8.6 // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-immutable-radix v1.3.1 // indirect
-	github.com/hashicorp/go-plugin v1.7.0 // indirect
+	github.com/hashicorp/go-plugin v1.8.0 // indirect
 	github.com/hashicorp/go-version v1.9.0 // indirect
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
@@ -384,6 +384,8 @@ replace (
 	github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261105212524-34b0a74b4248
 	// jt/v0.55.x-sync-v0.55.1 (crypto-org-chain/cosmos-sdk#1906, release/v0.55.x synced with v0.55.1)
 	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261118030422-b495f1d247db
+	// keep store/v2 on the same fork commit as cosmos-sdk so its store fixes apply
+	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261118030422-b495f1d247db
 	// master (crypto-org-chain/cronos-store#154 merged)
 	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261123153221-aaec48773d7d
 	github.com/crypto-org-chain/cronos-store/store => github.com/crypto-org-chain/cronos-store/store v0.0.0-20261123153221-aaec48773d7d
