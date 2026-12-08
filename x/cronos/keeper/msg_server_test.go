@@ -87,6 +87,7 @@ func (suite *KeeperTestSuite) TestTurnBridgeIsRejected() {
 	suite.SetupTest()
 
 	msgServer := cronosmodulekeeper.NewMsgServerImpl(suite.app.CronosKeeper)
+	//nolint:staticcheck,nolintlint // exercising the deprecated message is the point of this test; a stale lint cache can miss the SA1019 hit
 	rsp, err := msgServer.TurnBridge(suite.ctx, &types.MsgTurnBridge{
 		Sender: authtypes.NewModuleAddress(govtypes.ModuleName).String(),
 		Enable: true,
