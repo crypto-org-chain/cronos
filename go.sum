@@ -264,8 +264,6 @@ github.com/cosmos/cosmos-db v1.1.3 h1:7QNT77+vkefostcKkhrzDK9uoIEryzFrU9eoMeaQOP
 github.com/cosmos/cosmos-db v1.1.3/go.mod h1:kN+wGsnwUJZYn8Sy5Q2O0vCYA99MJllkKASbs6Unb9U=
 github.com/cosmos/cosmos-proto v1.0.0-beta.5 h1:eNcayDLpip+zVLRLYafhzLvQlSmyab+RC5W7ZfmxJLA=
 github.com/cosmos/cosmos-proto v1.0.0-beta.5/go.mod h1:hQGLpiIUloJBMdQMMWb/4wRApmI9hjHH05nefC0Ojec=
-github.com/cosmos/cosmos-sdk/store/v2 v2.0.0 h1:5CFXBU5cHIvxMpz5QBrTwR5DL/W3uZL2BYYMoDp4siY=
-github.com/cosmos/cosmos-sdk/store/v2 v2.0.0/go.mod h1:XyRyi5fGjIcokBqS1cyA8/QVbVNy4ui8hmpk1gezuHo=
 github.com/cosmos/go-bip39 v1.0.0 h1:pcomnQdrdH22njcAatO0yWojsUnCO3y2tNoV1cb6hHY=
 github.com/cosmos/go-bip39 v1.0.0/go.mod h1:RNJv0H/pOIVgxw6KS7QeX2a0Uo0aKUlfhZ4xuwvCdJw=
 github.com/cosmos/gogogateway v1.2.0 h1:Ae/OivNhp8DqBi/sh2A8a1D0y638GpL3tkmLQAiKxTE=
@@ -300,6 +298,8 @@ github.com/crypto-org-chain/cometbft v0.0.0-20261105212524-34b0a74b4248 h1:0csBB
 github.com/crypto-org-chain/cometbft v0.0.0-20261105212524-34b0a74b4248/go.mod h1:FNtVW+dzfG4sz95zTJdmbSbMLJ7HKuimLaqcOUqy1gg=
 github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261118030422-b495f1d247db h1:/C2cpeqXf3cezOqWy4PFgm+a9h3Wvx+t6NV+i886YB8=
 github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261118030422-b495f1d247db/go.mod h1:GiLs6nOCnJlc3ykxs4K1Nl+/oJnpD/HPVTSxRy5O3Yg=
+github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261118030422-b495f1d247db h1:+9D7mUwm+KY3kZFlv8dhJnFQ0kvyieg5n0gT6bZkPzQ=
+github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261118030422-b495f1d247db/go.mod h1:ZkDZSkPGRu0eV9lB5kCQU3bpPKQnoObXsuDL1+GXrh4=
 github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261123153221-aaec48773d7d h1:YUo2ewfwnU7kHyTsQVV8In5hbUh0emqqJJqSXZcb+JQ=
 github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261123153221-aaec48773d7d/go.mod h1:dUGPP+IaBo4SRtoJFuxGLbYk9QVpOnZ/stxAqpEDqsg=
 github.com/crypto-org-chain/cronos-store/store v0.0.0-20261123153221-aaec48773d7d h1:APQr2zAmHolIH2v2OSfkh6QoW3T9pJgyIrSHnuRgOW8=
@@ -587,8 +587,8 @@ github.com/hashicorp/go-metrics v0.7.0 h1:lLWieZTcbzZT+rY0zrqKbyryXG8RIajdUjmM0+
 github.com/hashicorp/go-metrics v0.7.0/go.mod h1:8T/Es8FPTfQvY7azBPGyrwXwwg7mbA9/TmQ1/lWfxb4=
 github.com/hashicorp/go-msgpack v0.5.3/go.mod h1:ahLV/dePpqEmjfWmKiqvPkv/twdG7iPBM1vqhUKIvfM=
 github.com/hashicorp/go-multierror v1.0.0/go.mod h1:dHtQlpGsu+cZNNAkkCN/P3hoUDHhCYQXV3UM06sGGrk=
-github.com/hashicorp/go-plugin v1.7.0 h1:YghfQH/0QmPNc/AZMTFE3ac8fipZyZECHdDPshfk+mA=
-github.com/hashicorp/go-plugin v1.7.0/go.mod h1:BExt6KEaIYx804z8k4gRzRLEvxKVb+kn0NMcihqOqb8=
+github.com/hashicorp/go-plugin v1.8.0 h1:ie8S6RRY8RvB2usYZv+AAZ/wBvx2AU5p5QeP5j/FORs=
+github.com/hashicorp/go-plugin v1.8.0/go.mod h1:BExt6KEaIYx804z8k4gRzRLEvxKVb+kn0NMcihqOqb8=
 github.com/hashicorp/go-rootcerts v1.0.0/go.mod h1:K6zTfqpRlCUIjkwsN4Z+hiSfzSTQa6eBIzfwKfwNnHU=
 github.com/hashicorp/go-sockaddr v1.0.0/go.mod h1:7Xibr9yA9JjQq1JpNB2Vw7kxv8xerXegt+ozgdvDeDU=
 github.com/hashicorp/go-syslog v1.0.0/go.mod h1:qPfqrKkXGihmCqbJM2mZgkZGvKG1dFdvsLplgctolz4=

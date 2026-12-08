@@ -266,8 +266,9 @@ schema = 3
     hash = "sha256-BYfubgfxNcNyLKf30Ef0ol/gBS30V/sqEVgT+2fnal0="
     replaced = "github.com/crypto-org-chain/cosmos-sdk"
   [mod."github.com/cosmos/cosmos-sdk/store/v2"]
-    version = "v2.0.0"
-    hash = "sha256-UlKTyyx31e9sd7TH4fH3HlEle92anUoezZm94YQ7r6M="
+    version = "v2.0.0-20261118030422-b495f1d247db"
+    hash = "sha256-ztrBlw1O7g+S1sawP+/kgJtSLUUg2rQT7mRa6++WHoY="
+    replaced = "github.com/crypto-org-chain/cosmos-sdk/store/v2"
   [mod."github.com/cosmos/go-bip39"]
     version = "v1.0.0"
     hash = "sha256-Qm2aC2vaS8tjtMUbHmlBSagOSqbduEEDwc51qvQaBmA="
@@ -508,8 +509,8 @@ schema = 3
     version = "v0.7.0"
     hash = "sha256-eqnAC09p9uK/bljPVZPm5gsVRacSdHeIySdKohroOB0="
   [mod."github.com/hashicorp/go-plugin"]
-    version = "v1.7.0"
-    hash = "sha256-nPTlKEssbp3/uDRZ2kkdO8z5mbu3j417Bra4FpBceHk="
+    version = "v1.8.0"
+    hash = "sha256-C5HKIPhuPomgGCEcJ8MUTy9vVheyCUdHZ3jno8cHUVQ="
   [mod."github.com/hashicorp/go-version"]
     version = "v1.9.0"
     hash = "sha256-sRr/50k8Wra0PJLCJgSkIxvR+ce3PItx4HpFvVijGYk="
