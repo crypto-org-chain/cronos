@@ -1108,7 +1108,7 @@ func New(
 			}
 		}
 
-		if err := app.RefreshBlockList(app.NewUncachedContext(false, cmtproto.Header{})); err != nil { //nolint:staticcheck
+		if err := app.refreshBlockList(); err != nil {
 			if !cast.ToBool(appOpts.Get(FlagUnsafeIgnoreBlockListFailure)) {
 				panic(err)
 			}
@@ -1241,15 +1241,17 @@ func (app *App) BeginBlocker(ctx sdk.Context) (sdk.BeginBlock, error) {
 
 // EndBlocker application updates every end block
 func (app *App) EndBlocker(ctx sdk.Context) (sdk.EndBlock, error) {
-	rsp, err := app.ModuleManager.EndBlock(ctx)
-	if err := app.RefreshBlockList(ctx); err != nil {
-		app.Logger().Error("failed to update blocklist", "error", err)
-	}
-	return rsp, err
+	return app.ModuleManager.EndBlock(ctx)
 }
 
-func (app *App) RefreshBlockList(ctx sdk.Context) error {
-	// refresh blocklist
+// Reads the root store, never a block context: optimistic execution runs blocks that may be aborted,
+// and the in-memory blocklist is never rolled back.
+func (app *App) refreshBlockList() error {
+	// Nodes without an e2ee identity (non-validators) never apply the list, so skip the store read.
+	if app.blockProposalHandler.Identity == nil {
+		return nil
+	}
+	ctx := sdk.NewContext(app.CommitMultiStore(), cmtproto.Header{}, false, app.Logger())
 	return app.blockProposalHandler.SetBlockList(app.CronosKeeper.GetBlockList(ctx))
 }
 
@@ -1511,21 +1513,29 @@ func (app *App) CheckTx(req *abci.RequestCheckTx) (*abci.ResponseCheckTx, error)
 }
 
 func (app *App) Commit() (*abci.ResponseCommit, error) {
+	resp, err := app.commitBaseApp()
+	if err != nil {
+		return resp, err
+	}
+
+	if err := app.refreshBlockList(); err != nil {
+		app.Logger().Error("failed to update blocklist", "error", err)
+	}
+
+	if app.mempoolManager != nil {
+		app.mempoolManager.TriggerRecheck()
+	}
+	return resp, nil
+}
+
+func (app *App) commitBaseApp() (*abci.ResponseCommit, error) {
 	if app.mempoolManager == nil {
 		return app.BaseApp.Commit()
 	}
-
-	resp, err := func() (*abci.ResponseCommit, error) {
-		// AppMempool.Lock() is a no-op; this serializes the checkState reset against admission.
-		unlock := app.mempoolManager.LockForCommit()
-		defer unlock()
-		return app.BaseApp.Commit()
-	}()
-
-	if err == nil {
-		app.mempoolManager.TriggerRecheck()
-	}
-	return resp, err
+	// AppMempool.Lock() is a no-op; this serializes the checkState reset against admission.
+	unlock := app.mempoolManager.LockForCommit()
+	defer unlock()
+	return app.BaseApp.Commit()
 }
 
 // FinalizeBlock stages committed senders for async recheck regardless of execution outcome.

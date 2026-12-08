@@ -280,7 +280,7 @@ require (
 	github.com/hashicorp/go-getter v1.8.6 // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-immutable-radix v1.3.1 // indirect
-	github.com/hashicorp/go-plugin v1.7.0 // indirect
+	github.com/hashicorp/go-plugin v1.8.0 // indirect
 	github.com/hashicorp/go-version v1.9.0 // indirect
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
@@ -384,6 +384,8 @@ replace (
 	github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261105212524-34b0a74b4248
 	// jt/v0.55.x-sync-v0.55.1 (crypto-org-chain/cosmos-sdk#1906, release/v0.55.x synced with v0.55.1)
 	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261118030422-b495f1d247db
+	// keep store/v2 on the same fork commit as cosmos-sdk so its store fixes apply
+	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261118030422-b495f1d247db
 	// head of crypto-org-chain/iavl#6 (v1.2.9 + cosmos/iavl#1173, cosmos/iavl#1175), via the PR author's fork since Go can't fetch PR refs; switch to crypto-org-chain/iavl once it merges
 	github.com/cosmos/iavl => github.com/JayT106/iavl v0.18.1-0.20261203150738-49dd6dca8920
 	// master (crypto-org-chain/cronos-store#154 merged)

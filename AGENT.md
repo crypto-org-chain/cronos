@@ -135,6 +135,7 @@ upstream project on GitHub — the fork can and does differ. Resolve the actual 
 | Concern | Module (import path) | Actual source after `replace` | Pinned version |
 |---|---|---|---|
 | Cosmos SDK (app framework, auth/bank/gov/staking, ante handlers, baseapp) | `github.com/cosmos/cosmos-sdk` | **`github.com/crypto-org-chain/cosmos-sdk`** (fork) | `v0.50.6-...20261118030422-b495f1d247db` (v0.55.1) |
+| Cosmos SDK store module (KV stores, cachekv, store types) | `github.com/cosmos/cosmos-sdk/store/v2` | **`github.com/crypto-org-chain/cosmos-sdk/store/v2`** (fork, same commit as cosmos-sdk) | `v2.0.0-...20261118030422-b495f1d247db` |
 | EVM execution & JSON-RPC (`x/evm`, `x/feemarket`, statedb) | `github.com/evmos/ethermint` | **`github.com/crypto-org-chain/ethermint`** (fork) | `v0.24.1-...20261118154753-41ba4415db69` |
 | Consensus / networking / mempool | `github.com/cometbft/cometbft` | **`github.com/crypto-org-chain/cometbft`** (fork) | `v0.0.0-...20261105212524-34b0a74b4248` (v0.40 line) |
 | Custom store: memiavl, versiondb, store | `github.com/crypto-org-chain/cronos-store/{memiavl,versiondb,store}` | **`crypto-org-chain/cronos-store`** (fork target pins) | `...20261123153221-aaec48773d7d` |
