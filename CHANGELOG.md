@@ -2,6 +2,10 @@
 
 ## UNRELEASED
 
+### State Machine Breaking
+
+* [#2263](https://github.com/crypto-org-chain/cronos/pull/2263) feat!: upgrade to cosmos-sdk v0.55 and add the v1.9 upgrade handler.
+
 ### Client Breaking
 
 * [#2223](https://github.com/crypto-org-chain/cronos/pull/2223) refactor(app): read Block-STM settings from the base `block-executor`, `block-stm-workers` and `block-stm-pre-estimate` app.toml keys; the `[evm]` copies are no longer read.
@@ -9,6 +13,7 @@
 ### Bug fixes
 
 * [#2269](https://github.com/crypto-org-chain/cronos/pull/2269) fix(store): ignore inter-block-cache to prevent app hash mismatch on IAVL nodes.
+* [#2281](https://github.com/crypto-org-chain/cronos/pull/2281) fix(deps): replace store/v2 with the crypto-org-chain cosmos-sdk fork.
 * [#2275](https://github.com/crypto-org-chain/cronos/pull/2275) fix(app): refresh the proposal blocklist only from committed state.
 * [#2267](https://github.com/crypto-org-chain/cronos/pull/2267) fix(mempool): report an exact eth tx resend as ErrTxInMempoolCache instead of a replacement.
 * [#2251](https://github.com/crypto-org-chain/cronos/pull/2251) fix(mempool): fix data race on txs shared by the decode cache.
