@@ -381,15 +381,15 @@ replace (
 	// Use cosmos keyring
 	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
 	// v0.40.x
-	github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261105212524-34b0a74b4248
-	// jt/v0.55.x-sync-v0.55.1 (crypto-org-chain/cosmos-sdk#1906, release/v0.55.x synced with v0.55.1)
-	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261118030422-b495f1d247db
+	github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261208050512-6b7f855dc4d1
+	// release/v0.55.x
+	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261208165423-31a4573083a4
 	// keep store/v2 on the same fork commit as cosmos-sdk so its store fixes apply
-	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261118030422-b495f1d247db
-	// master (crypto-org-chain/cronos-store#154 merged)
-	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261123153221-aaec48773d7d
-	github.com/crypto-org-chain/cronos-store/store => github.com/crypto-org-chain/cronos-store/store v0.0.0-20261123153221-aaec48773d7d
-	github.com/crypto-org-chain/cronos-store/versiondb => github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261123153221-aaec48773d7d
+	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261208165423-31a4573083a4
+	// master
+	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261202224826-e972919f9ff9
+	github.com/crypto-org-chain/cronos-store/store => github.com/crypto-org-chain/cronos-store/store v0.0.0-20261202224826-e972919f9ff9
+	github.com/crypto-org-chain/cronos-store/versiondb => github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261202224826-e972919f9ff9
 	// release/v1.17
 	github.com/ethereum/go-ethereum => github.com/crypto-org-chain/go-ethereum v1.10.20-0.20261029080720-43022f1730ed
 
