@@ -17,7 +17,6 @@ import (
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	tmtypes "github.com/cometbft/cometbft/types"
 	dbm "github.com/cosmos/cosmos-db"
-	"github.com/cosmos/cosmos-sdk/client"
 	cronos "github.com/crypto-org-chain/cronos/app"
 	mempool "github.com/crypto-org-chain/cronos/app/mempool"
 	"github.com/ethereum/go-ethereum/common"
@@ -33,6 +32,7 @@ import (
 	sdkmath "cosmossdk.io/math"
 
 	baseapp "github.com/cosmos/cosmos-sdk/baseapp"
+	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/client/flags"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	"github.com/cosmos/cosmos-sdk/server"
@@ -603,40 +603,32 @@ func finalizeDuplicate(t *testing.T, f *admissionFixture, bz []byte) {
 func TestAppInsertTx_AcceptsAndRejects(t *testing.T) {
 	tampered := common.Address{0x9}
 	testCases := []struct {
-		name      string
-		buildTx   func(t *testing.T, f *admissionFixture) []byte
-		expectLog string // empty means the tx is admitted
+		name        string
+		tamperFrom  *common.Address
+		editWrapper func(client.TxBuilder)
+		expectLog   string // empty means the tx is admitted
 	}{
 		{
 			name: "valid transfer",
-			buildTx: func(t *testing.T, f *admissionFixture) []byte {
-				return f.signTransfer(t, &f.accounts[0], nil)
-			},
 		},
 		{
-			name: "forged From",
-			buildTx: func(t *testing.T, f *admissionFixture) []byte {
-				return f.signTransfer(t, &f.accounts[0], &tampered)
-			},
-			expectLog: "signature verification failed",
+			name:       "forged From",
+			tamperFrom: &tampered,
+			expectLog:  "signature verification failed",
 		},
 		// The Ethereum signature does not cover these wrapper fields, so anyone could set them on a pending tx.
 		{
 			name: "wrapper sets Unordered",
-			buildTx: func(t *testing.T, f *admissionFixture) []byte {
-				return f.signTransferWrapped(t, &f.accounts[0], nil, func(b client.TxBuilder) {
-					b.SetUnordered(true)
-					b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
-				})
+			editWrapper: func(b client.TxBuilder) {
+				b.SetUnordered(true)
+				b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
 			},
 			expectLog: "Unordered should be false",
 		},
 		{
 			name: "wrapper sets TimeoutTimestamp",
-			buildTx: func(t *testing.T, f *admissionFixture) []byte {
-				return f.signTransferWrapped(t, &f.accounts[0], nil, func(b client.TxBuilder) {
-					b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
-				})
+			editWrapper: func(b client.TxBuilder) {
+				b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
 			},
 			expectLog: "TimeoutTimestamp should be nil",
 		},
@@ -645,7 +637,8 @@ func TestAppInsertTx_AcceptsAndRejects(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setupAdmissionApp(t, 1)
-			resp, err := f.app.MempoolClient().InsertTx(tc.buildTx(t, f))
+			bz := f.signTransferWrapped(t, &f.accounts[0], tc.tamperFrom, tc.editWrapper)
+			resp, err := f.app.MempoolClient().InsertTx(bz)
 			require.NoError(t, err, "admission failures map to a code, not a transport error")
 			if tc.expectLog == "" {
 				require.Equal(t, abci.CodeTypeOK, resp.Code, "valid tx rejected: %s", resp.RawLog)
