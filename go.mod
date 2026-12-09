@@ -386,6 +386,8 @@ replace (
 	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261208165423-31a4573083a4
 	// keep store/v2 on the same fork commit as cosmos-sdk so its store fixes apply
 	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261208165423-31a4573083a4
+	// release/v1.2.x
+	github.com/cosmos/iavl => github.com/crypto-org-chain/iavl v0.0.0-20261209163303-fce793f358c5
 	// master
 	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261202224826-e972919f9ff9
 	github.com/crypto-org-chain/cronos-store/store => github.com/crypto-org-chain/cronos-store/store v0.0.0-20261202224826-e972919f9ff9

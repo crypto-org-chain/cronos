@@ -271,8 +271,6 @@ github.com/cosmos/gogogateway v1.2.0/go.mod h1:iQpLkGWxYcnCdz5iAdLcRBSw3h7NXeOkZ
 github.com/cosmos/gogoproto v1.4.2/go.mod h1:cLxOsn1ljAHSV527CHOtaIP91kK6cCrZETRBrkzItWU=
 github.com/cosmos/gogoproto v1.7.2 h1:5G25McIraOC0mRFv9TVO139Uh3OklV2hczr13KKVHCA=
 github.com/cosmos/gogoproto v1.7.2/go.mod h1:8S7w53P1Y1cHwND64o0BnArT6RmdgIvsBuco6uTllsk=
-github.com/cosmos/iavl v1.2.9 h1:M9rWxqnvnCHb2LmsVLdZ9KGx24ak3q1+xsa/zVWertQ=
-github.com/cosmos/iavl v1.2.9/go.mod h1:AkRxCF6RnCYY6RCBIcHuDcNX+CrITqxY8ORxr2xqpEk=
 github.com/cosmos/ibc-go/v11 v11.2.1-rc1 h1:4GCJh2ERsF3kA35M/iCQ1agBv/s9Xk2PPbt6/asVByM=
 github.com/cosmos/ibc-go/v11 v11.2.1-rc1/go.mod h1:+tJjzNuHAE0ZpLduQMLRuPZWtgiBQ1yduH0j1GQumuk=
 github.com/cosmos/ics23/go v0.11.0 h1:jk5skjT0TqX5e5QJbEnwXIS2yI2vnmLOgpQPeM5RtnU=
@@ -310,6 +308,8 @@ github.com/crypto-org-chain/ethermint v0.24.1-0.20261203215732-7a759769fff1 h1:q
 github.com/crypto-org-chain/ethermint v0.24.1-0.20261203215732-7a759769fff1/go.mod h1:3CaOO/oabEncjPRhsc1WwrTTTbB2OhW3aZdG5W7VGgY=
 github.com/crypto-org-chain/go-ethereum v1.10.20-0.20261029080720-43022f1730ed h1:zCAL+xV9mKgypIsaAkiKxaEqD8c0EMkv2dQDujC7eMg=
 github.com/crypto-org-chain/go-ethereum v1.10.20-0.20261029080720-43022f1730ed/go.mod h1:7ruvgGPsxGXtaSFJQKkSGwbKghz8V/G1xuDVY8NqQQM=
+github.com/crypto-org-chain/iavl v0.0.0-20261209163303-fce793f358c5 h1:NYV6HOa/CC5gFvF5zJXtoEbD/n48F6Nnb8YxY3B8Cic=
+github.com/crypto-org-chain/iavl v0.0.0-20261209163303-fce793f358c5/go.mod h1:AkRxCF6RnCYY6RCBIcHuDcNX+CrITqxY8ORxr2xqpEk=
 github.com/danieljoos/wincred v1.2.3 h1:v7dZC2x32Ut3nEfRH+vhoZGvN72+dQ/snVXo/vMFLdQ=
 github.com/danieljoos/wincred v1.2.3/go.mod h1:6qqX0WNrS4RzPZ1tnroDzq9kY3fu1KwE7MRLQK4X0bs=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
