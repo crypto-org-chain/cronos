@@ -17,6 +17,7 @@ import (
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	tmtypes "github.com/cometbft/cometbft/types"
 	dbm "github.com/cosmos/cosmos-db"
+	"github.com/cosmos/cosmos-sdk/client"
 	cronos "github.com/crypto-org-chain/cronos/app"
 	mempool "github.com/crypto-org-chain/cronos/app/mempool"
 	"github.com/ethereum/go-ethereum/common"
@@ -77,6 +78,12 @@ type admissionFixture struct {
 // the From field to a different address post-sign so VerifyEthSig must reject.
 func (f *admissionFixture) signTransfer(tb testing.TB, acc *testAccount, tamperFrom *common.Address) []byte {
 	tb.Helper()
+	return f.signTransferWrapped(tb, acc, tamperFrom, nil)
+}
+
+// signTransferWrapped is signTransfer with editWrapper applied to the Cosmos tx wrapper after BuildTx.
+func (f *admissionFixture) signTransferWrapped(tb testing.TB, acc *testAccount, tamperFrom *common.Address, editWrapper func(client.TxBuilder)) []byte {
+	tb.Helper()
 	tx := evmtypes.NewTx(
 		cronos.TestEthChainID,
 		acc.Nonce,
@@ -97,8 +104,13 @@ func (f *admissionFixture) signTransfer(tb testing.TB, acc *testAccount, tamperF
 	if tamperFrom != nil {
 		msg.From = tamperFrom.Bytes() // recovered sender != From → verify fails
 	}
-	built, err := msg.BuildTx(f.app.TxConfig().NewTxBuilder(), evmtypes.DefaultEVMDenom)
+	builder := f.app.TxConfig().NewTxBuilder()
+	built, err := msg.BuildTx(builder, evmtypes.DefaultEVMDenom)
 	require.NoError(tb, err)
+	if editWrapper != nil {
+		editWrapper(builder)
+		built = builder.GetTx()
+	}
 	bz, err := f.app.TxConfig().TxEncoder()(built)
 	require.NoError(tb, err)
 	return bz
@@ -589,22 +601,62 @@ func finalizeDuplicate(t *testing.T, f *admissionFixture, bz []byte) {
 }
 
 func TestAppInsertTx_AcceptsAndRejects(t *testing.T) {
-	f := setupAdmissionApp(t, 2)
-
-	valid := f.signTransfer(t, &f.accounts[0], nil)
-	resp, err := f.app.MempoolClient().InsertTx(valid)
-	require.NoError(t, err)
-	require.Equal(t, abci.CodeTypeOK, resp.Code, "valid tx rejected: %s", resp.RawLog)
-	require.Equal(t, 1, f.app.Mempool().CountTx(), "admitted tx must land in the pool")
-
 	tampered := common.Address{0x9}
-	// Tamper a fresh account so rejection is the forged From (sig mismatch), not
-	// nonce/check-state mutated by the prior accepted tx.
-	bz := f.signTransfer(t, &f.accounts[1], &tampered) // recovered sender != From
-	resp, err = f.app.MempoolClient().InsertTx(bz)
-	require.NoError(t, err, "admission failures map to a code, not a transport error")
-	require.NotEqual(t, abci.CodeTypeOK, resp.Code, "tampered tx must be rejected")
-	require.NotEmpty(t, resp.RawLog, "reject must carry a reason for the RPC caller")
+	testCases := []struct {
+		name      string
+		buildTx   func(t *testing.T, f *admissionFixture) []byte
+		expectLog string // empty means the tx is admitted
+	}{
+		{
+			name: "valid transfer",
+			buildTx: func(t *testing.T, f *admissionFixture) []byte {
+				return f.signTransfer(t, &f.accounts[0], nil)
+			},
+		},
+		{
+			name: "forged From",
+			buildTx: func(t *testing.T, f *admissionFixture) []byte {
+				return f.signTransfer(t, &f.accounts[0], &tampered)
+			},
+			expectLog: "signature verification failed",
+		},
+		// The Ethereum signature does not cover these wrapper fields, so anyone could set them on a pending tx.
+		{
+			name: "wrapper sets Unordered",
+			buildTx: func(t *testing.T, f *admissionFixture) []byte {
+				return f.signTransferWrapped(t, &f.accounts[0], nil, func(b client.TxBuilder) {
+					b.SetUnordered(true)
+					b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
+				})
+			},
+			expectLog: "Unordered should be false",
+		},
+		{
+			name: "wrapper sets TimeoutTimestamp",
+			buildTx: func(t *testing.T, f *admissionFixture) []byte {
+				return f.signTransferWrapped(t, &f.accounts[0], nil, func(b client.TxBuilder) {
+					b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
+				})
+			},
+			expectLog: "TimeoutTimestamp should be nil",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setupAdmissionApp(t, 1)
+			resp, err := f.app.MempoolClient().InsertTx(tc.buildTx(t, f))
+			require.NoError(t, err, "admission failures map to a code, not a transport error")
+			if tc.expectLog == "" {
+				require.Equal(t, abci.CodeTypeOK, resp.Code, "valid tx rejected: %s", resp.RawLog)
+				require.Equal(t, 1, f.app.Mempool().CountTx(), "admitted tx must land in the pool")
+				return
+			}
+			require.NotEqual(t, abci.CodeTypeOK, resp.Code, "tx must be rejected")
+			require.Contains(t, resp.RawLog, tc.expectLog)
+			require.Zero(t, f.app.Mempool().CountTx())
+		})
+	}
 }
 
 func TestAppCommitTakesAdmissionGate(t *testing.T) {
