@@ -306,8 +306,8 @@ github.com/crypto-org-chain/cronos-store/store v0.0.0-20261202224826-e972919f9ff
 github.com/crypto-org-chain/cronos-store/store v0.0.0-20261202224826-e972919f9ff9/go.mod h1:RZQHWFcDWECnv6Y9stZhNFRwFhfewDzSDBlp8BTTmi0=
 github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261202224826-e972919f9ff9 h1:nZfDbHfv/zYuX4ojti01Tu5Pd6r5LCMUev2uvz8l974=
 github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261202224826-e972919f9ff9/go.mod h1:c/kCG7jlPelHkK60Xe75DUoQMxsDQiin4e4htkpcMFo=
-github.com/crypto-org-chain/ethermint v0.24.1-0.20261118154753-41ba4415db69 h1:EKymEGYCWqrj5cN2z09Mb8rvxdo0c0x6uKd9QhwWCSY=
-github.com/crypto-org-chain/ethermint v0.24.1-0.20261118154753-41ba4415db69/go.mod h1:kBAFcn6E+ksjZeIgq6354fF8lYxWSiNLLH5FP5LOniE=
+github.com/crypto-org-chain/ethermint v0.24.1-0.20261203215732-7a759769fff1 h1:qlftmGRfF0PWLvEhuVS2EYUBAn/x+P+MkPJKONHvo48=
+github.com/crypto-org-chain/ethermint v0.24.1-0.20261203215732-7a759769fff1/go.mod h1:3CaOO/oabEncjPRhsc1WwrTTTbB2OhW3aZdG5W7VGgY=
 github.com/crypto-org-chain/go-ethereum v1.10.20-0.20261029080720-43022f1730ed h1:zCAL+xV9mKgypIsaAkiKxaEqD8c0EMkv2dQDujC7eMg=
 github.com/crypto-org-chain/go-ethereum v1.10.20-0.20261029080720-43022f1730ed/go.mod h1:7ruvgGPsxGXtaSFJQKkSGwbKghz8V/G1xuDVY8NqQQM=
 github.com/danieljoos/wincred v1.2.3 h1:v7dZC2x32Ut3nEfRH+vhoZGvN72+dQ/snVXo/vMFLdQ=
