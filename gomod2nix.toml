@@ -240,8 +240,8 @@ schema = 3
     version = "v0.0.0-20250429170803-42689b6311bb"
     hash = "sha256-ONv0/mLeHiYi/a/7b6TDdqL/iYYW+/87FtniXoYPOhQ="
   [mod."github.com/cometbft/cometbft"]
-    version = "v0.0.0-20261105212524-34b0a74b4248"
-    hash = "sha256-kc59J6qbjsIQWTgYTByTqiJtNbP107LMojvh9u93WC4="
+    version = "v0.0.0-20261208050512-6b7f855dc4d1"
+    hash = "sha256-AGPv0E3gQGMPbE0vjhto/QtZvrzSKOVUXyV/WvjnjPY="
     replaced = "github.com/crypto-org-chain/cometbft"
   [mod."github.com/cometbft/cometbft-db"]
     version = "v1.0.4"
@@ -262,12 +262,12 @@ schema = 3
     version = "v1.0.0-beta.5"
     hash = "sha256-Fy/PbsOsd6iq0Njy3DVWK6HqWsogI+MkE8QslHGWyVg="
   [mod."github.com/cosmos/cosmos-sdk"]
-    version = "v0.50.6-0.20261118030422-b495f1d247db"
-    hash = "sha256-BYfubgfxNcNyLKf30Ef0ol/gBS30V/sqEVgT+2fnal0="
+    version = "v0.50.6-0.20261208165423-31a4573083a4"
+    hash = "sha256-SFSxKGx69mtQyeRmX5Wp0qslvenlZWM85+F6Dc+9LG0="
     replaced = "github.com/crypto-org-chain/cosmos-sdk"
   [mod."github.com/cosmos/cosmos-sdk/store/v2"]
-    version = "v2.0.0-20261118030422-b495f1d247db"
-    hash = "sha256-ztrBlw1O7g+S1sawP+/kgJtSLUUg2rQT7mRa6++WHoY="
+    version = "v2.0.0-20261208165423-31a4573083a4"
+    hash = "sha256-kDatyzpcQ7xmxXrdS8Mahtkz2g0fFYQPpc2oYPQIGco="
     replaced = "github.com/crypto-org-chain/cosmos-sdk/store/v2"
   [mod."github.com/cosmos/go-bip39"]
     version = "v1.0.0"
@@ -301,15 +301,15 @@ schema = 3
     version = "v0.0.29"
     hash = "sha256-QP39Y1YMGWQSIAaD92s6LVLERgwh+5004a7U3flUTU8="
   [mod."github.com/crypto-org-chain/cronos-store/memiavl"]
-    version = "v0.0.0-20261123153221-aaec48773d7d"
-    hash = "sha256-eOKEmOWzhloosWne/EbbaZLBJepgxXQJ6IRQTKqvyo8="
+    version = "v0.0.0-20261202224826-e972919f9ff9"
+    hash = "sha256-H2I8Z5LFwIdBCeOtqE0XeiRwVTbPNAUU7H0L70IXbTA="
     replaced = "github.com/crypto-org-chain/cronos-store/memiavl"
   [mod."github.com/crypto-org-chain/cronos-store/store"]
-    version = "v0.0.0-20261123153221-aaec48773d7d"
-    hash = "sha256-xvbbIYQSnapAT7kmS6uN+rxZEguUh5KqNg9xcyy0PJk="
+    version = "v0.0.0-20261202224826-e972919f9ff9"
+    hash = "sha256-+tzHnY9JHsl3VcmxfYyTNLe2GumlnEEgc8vVAt706lw="
     replaced = "github.com/crypto-org-chain/cronos-store/store"
   [mod."github.com/crypto-org-chain/cronos-store/versiondb"]
-    version = "v0.0.0-20261123153221-aaec48773d7d"
+    version = "v0.0.0-20261202224826-e972919f9ff9"
     hash = "sha256-kCwtN4p7H/twmbWXkl/zlQmtl0IqoufdUAMrM9Dx4V8="
     replaced = "github.com/crypto-org-chain/cronos-store/versiondb"
   [mod."github.com/danieljoos/wincred"]
