@@ -75,8 +75,6 @@ github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/cloudmock v0
 github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/cloudmock v0.56.0/go.mod h1:rqP9UEhOXv9WhQ7Gjz+G5y/pf8+BJZW5/Ts0AhE0PwE=
 github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping v0.56.0 h1:0YP0+/ixwu+Uqeu/FGiBZNQ19huiUxxiPXIc9WsLKuQ=
 github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping v0.56.0/go.mod h1:6ZZMQhZKDvUvkJw2rc+oDP90tMMzuU/J+5HG1ZmPOmE=
-github.com/JayT106/iavl v0.18.1-0.20261203150738-49dd6dca8920 h1:m2Y9M8CQJC7HELeDeIzxGDG4SDk3n3xOsdfAuUn6QbI=
-github.com/JayT106/iavl v0.18.1-0.20261203150738-49dd6dca8920/go.mod h1:AkRxCF6RnCYY6RCBIcHuDcNX+CrITqxY8ORxr2xqpEk=
 github.com/Knetic/govaluate v3.0.1-0.20171022003610-9aa49832a739+incompatible/go.mod h1:r7JcOSlj0wfOMncg0iLm8Leh48TZaKVeNIfJntJ2wa0=
 github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAwZ/2OOE=
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
@@ -310,6 +308,8 @@ github.com/crypto-org-chain/ethermint v0.24.1-0.20261203215732-7a759769fff1 h1:q
 github.com/crypto-org-chain/ethermint v0.24.1-0.20261203215732-7a759769fff1/go.mod h1:3CaOO/oabEncjPRhsc1WwrTTTbB2OhW3aZdG5W7VGgY=
 github.com/crypto-org-chain/go-ethereum v1.10.20-0.20261029080720-43022f1730ed h1:zCAL+xV9mKgypIsaAkiKxaEqD8c0EMkv2dQDujC7eMg=
 github.com/crypto-org-chain/go-ethereum v1.10.20-0.20261029080720-43022f1730ed/go.mod h1:7ruvgGPsxGXtaSFJQKkSGwbKghz8V/G1xuDVY8NqQQM=
+github.com/crypto-org-chain/iavl v0.0.0-20261209163303-fce793f358c5 h1:NYV6HOa/CC5gFvF5zJXtoEbD/n48F6Nnb8YxY3B8Cic=
+github.com/crypto-org-chain/iavl v0.0.0-20261209163303-fce793f358c5/go.mod h1:AkRxCF6RnCYY6RCBIcHuDcNX+CrITqxY8ORxr2xqpEk=
 github.com/danieljoos/wincred v1.2.3 h1:v7dZC2x32Ut3nEfRH+vhoZGvN72+dQ/snVXo/vMFLdQ=
 github.com/danieljoos/wincred v1.2.3/go.mod h1:6qqX0WNrS4RzPZ1tnroDzq9kY3fu1KwE7MRLQK4X0bs=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

@@ -279,9 +279,9 @@ schema = 3
     version = "v1.7.2"
     hash = "sha256-L9sJZoQGWaix43AJ7rsm1DUng8uoD8HJ6Mb92Ynq8+s="
   [mod."github.com/cosmos/iavl"]
-    version = "v0.18.1-0.20261203150738-49dd6dca8920"
+    version = "v0.0.0-20261209163303-fce793f358c5"
     hash = "sha256-12hIii/Z38CaokklHnfu7H4nQ1SN5gXwswB5Q2G13JU="
-    replaced = "github.com/JayT106/iavl"
+    replaced = "github.com/crypto-org-chain/iavl"
   [mod."github.com/cosmos/ibc-go/v11"]
     version = "v11.2.1-rc1"
     hash = "sha256-6YVzkfZl+IvYpVO2KkoUuuxFUuMvCsB7e/uGjRGxwpI="

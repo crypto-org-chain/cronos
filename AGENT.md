@@ -126,7 +126,7 @@ selected by the `NETWORK` build tag.
 ## Dependencies & security-review scope
 
 Most of Cronos's attack surface is **not in this repo** — it lives in a handful of large upstream
-dependencies, and for the most important ones Cronos runs **`crypto-org-chain` forks (iavl: temporarily a personal fork) pinned via
+dependencies, and for the most important ones Cronos runs **`crypto-org-chain` forks pinned via
 `replace` directives in `go.mod`, not the upstream versions**. When reviewing code, auditing behavior,
 or scanning for vulnerabilities, you MUST read the forked source (the `replace` target), not the
 upstream project on GitHub — the fork can and does differ. Resolve the actual code with
@@ -138,9 +138,9 @@ upstream project on GitHub — the fork can and does differ. Resolve the actual 
 | Cosmos SDK store module (KV stores, cachekv, store types) | `github.com/cosmos/cosmos-sdk/store/v2` | **`github.com/crypto-org-chain/cosmos-sdk/store/v2`** (fork, same commit as cosmos-sdk) | `v2.0.0-...20261208165423-31a4573083a4` |
 | EVM execution & JSON-RPC (`x/evm`, `x/feemarket`, statedb) | `github.com/evmos/ethermint` | **`github.com/crypto-org-chain/ethermint`** (fork) | `v0.24.1-...20261203215732-7a759769fff1` (develop) |
 | Consensus / networking / mempool | `github.com/cometbft/cometbft` | **`github.com/crypto-org-chain/cometbft`** (fork) | `v0.0.0-...20261208050512-6b7f855dc4d1` (v0.40 line) |
+| IAVL tree (non-memiavl stores) | `github.com/cosmos/iavl` | **`github.com/crypto-org-chain/iavl`** (fork) | `v0.0.0-...20261209163303-fce793f358c5` (release/v1.2.x) |
 | Custom store: memiavl, versiondb, store | `github.com/crypto-org-chain/cronos-store/{memiavl,versiondb,store}` | **`crypto-org-chain/cronos-store`** (fork target pins) | `...20261202224826-e972919f9ff9` |
 | EVM crypto / core types | `github.com/ethereum/go-ethereum` | **`github.com/crypto-org-chain/go-ethereum`** (fork) | `v1.10.20-...20261029080720-43022f1730ed` (v1.17 line) |
-| IAVL store (used when memiavl is off) | `github.com/cosmos/iavl` | **`github.com/JayT106/iavl`** (fork, temporary until crypto-org-chain/iavl#6 merges: its head, v1.2.9 + cosmos/iavl#1173, #1175) | `v0.18.1-...20261203150738-49dd6dca8920` |
 | IBC | `github.com/cosmos/ibc-go/v11` | upstream | `v11.2.1-rc1` |
 
 `x/params` is removed; ethermint's `types/legacyparams` keeps `ParameterChangeProposal` decode-only for stored gov proposals (registered by `evmenc.MakeConfig`). The `params` store stays mounted and frozen (no module writes it), so queries at heights before evm consensus version 5 or feemarket version 4 still read them.
