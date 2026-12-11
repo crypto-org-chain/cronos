@@ -352,8 +352,8 @@ schema = 3
     version = "v1.8.0"
     hash = "sha256-0KVm4KFqxnPD2tSOpevvIGhbLfKAtCf2FkI9q9DTg8Q="
   [mod."github.com/ebitengine/purego"]
-    version = "v0.11.2"
-    hash = "sha256-nCQsZ7kEev0JikRfJ9KkL2rzNeNiYx3EkNJCQCttQr8="
+    version = "v0.11.3"
+    hash = "sha256-FDfG5LsmbWrrZ6FDu6HmAcmGsmSCYnWKId9JOWLD4ks="
   [mod."github.com/emicklei/dot"]
     version = "v1.11.0"
     hash = "sha256-FueS4f2xQTz2cuU2BgND91fcsUPraTaAghYKDoS5X40="
@@ -816,8 +816,8 @@ schema = 3
     version = "v3.21.11+incompatible"
     hash = "sha256-tcH5zN94yZhKtg8wAUfojlqdyguifuPTBLPso3KF7QA="
   [mod."github.com/shirou/gopsutil/v4"]
-    version = "v4.26.9"
-    hash = "sha256-7l0enryn4D0wi1tQaLGhqPjeg4zUHiVKIOvNlYGJjU4="
+    version = "v4.26.11"
+    hash = "sha256-fMQPbZMLhMBWM13zQ+yGekmRMloSNQriOSyIa691x/E="
   [mod."github.com/sourcegraph/conc"]
     version = "v0.3.1-0.20240121214520-5f936abd7ae8"
     hash = "sha256-AUNFlY6K7s1aoW/vb4pjK84ROdnVZY1i6cOmdeG+wN8="
@@ -1033,8 +1033,8 @@ schema = 3
     version = "v0.26.0"
     hash = "sha256-xssXQRlEa2O2Dv4lfLsshYIn2r67nhBPOdvL58MnEXo="
   [mod."golang.org/x/crypto"]
-    version = "v0.59.0"
-    hash = "sha256-fV67qsYNvsuqUtB92wKlWxrmcKOcZBehfEtAX0k3JTQ="
+    version = "v0.60.0"
+    hash = "sha256-dJDDT6qU8L/Xgj8A+wojca9zOYuUue9tZUa8vIkvA4s="
   [mod."golang.org/x/crypto/openpgp"]
     version = "v0.1.0-deprecated"
     hash = "sha256-CTlI6wyVsiwKmFlAFYwEGZeRd9wwwr5/FoSt8EtVXmo="
@@ -1045,8 +1045,8 @@ schema = 3
     version = "v0.42.0"
     hash = "sha256-jgjKlIzteE99u8/TbuZTk4cLAwDOVZePXaRwqEpYvPk="
   [mod."golang.org/x/net"]
-    version = "v0.62.0"
-    hash = "sha256-BX+i/MyhVigz/sDRJNGydfkimaeAHAFtrRN//eXuZFY="
+    version = "v0.63.0"
+    hash = "sha256-CVMFUR5O5JBQEM78dg5gBubXIiseB55Yoy1OEutoU0I="
   [mod."golang.org/x/oauth2"]
     version = "v0.37.0"
     hash = "sha256-CbL8ICe9yooSIiVL8F3UnYY/NayjpI2C7sueOauW2EI="
