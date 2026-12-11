@@ -11,8 +11,10 @@ env:
 jobs:
   update-all:
     runs-on: ubuntu-latest
+    # Runs PR-head scripts with a write token: only for Dependabot-authored, same-repo branches.
     if: >
-      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
       startsWith(github.event.pull_request.head.ref, 'dependabot/go_modules/')
     steps:
       - uses: actions/checkout@v7
