@@ -21,14 +21,14 @@ Requests involving no code changes (e.g. conventions, processes or network param
 Feature requests and bug reports should be posted as [GitHub issues](https://github.com/crypto-org-chain/cronos/issues/new/choose).
 In an issue, please describe what you did, what you expected, and what happened instead.
 
-If you think that you have identified an issue with Chain that might compromise
+If you think that you have identified an issue with Cronos that might compromise
 its users' security, please do not open a public issue on GitHub. Instead,
 we ask you to refer to [security policy](SECURITY.md).
 
 ## Consensus-breaking and large structural code changes
 
 When the issue is well understood but the solution leads to a consensus-breaking change (i.e. a need for the network-wide upgrade coordination) or large structural changes to the code base, these changes should be proposed in the form of an Architectural Decision Record
-([ADR](https://github.com/crypto-org-chain/cronos/blob/master/docs/architecture/README.md)). The ADR will help build consensus on an overall strategy to ensure the code base maintains coherence in the larger context. If you are not comfortable with writing an ADR, you can open a less-formal issue and the maintainers will help you turn it into an ADR.
+([ADR](docs/architecture/README.md)). The ADR will help build consensus on an overall strategy to ensure the code base maintains coherence in the larger context. If you are not comfortable with writing an ADR, you can open a less-formal issue and the maintainers will help you turn it into an ADR.
 
 ## Working on issues
 There are several ways to identify an area where you can contribute to Cronos:
@@ -37,11 +37,11 @@ There are several ways to identify an area where you can contribute to Cronos:
 * Occasionally, some issues on GitHub may be labelled with `help wanted` or `good first issue` tags.
 
 We use the variation of the "fork and pull" model where contributors push changes to their personal fork and create pull requests to bring those changes into the source repository.
-Changes in pull requests should satisfy "Patch Requirements" described in [The Collective Code Construction Contract (C4)](https://rfc.zeromq.org/spec:42/C4/#23-patch-requirements). The code and comments should follow [Effective Go Guide](https://golang.org/doc/effective_go.html) (and [Uber Style Guide](https://github.com/uber-go/guide/blob/master/style.md)). Many of the code style rules are captured by `go fmt`, `golint`, `go vet` and other tools, so we recommend [setting up your editor to do formatting and lint-checking for you](https://github.com/golang/go/wiki/IDEsAndTextEditorPlugins).
+Changes in pull requests should satisfy "Patch Requirements" described in [The Collective Code Construction Contract (C4)](https://rfc.zeromq.org/spec:42/C4/#23-patch-requirements). The code and comments should follow [Effective Go Guide](https://golang.org/doc/effective_go.html) (and [Uber Style Guide](https://github.com/uber-go/guide/blob/master/style.md)). Code style is enforced by `make lint` (golangci-lint, configured in `.golangci.yml`); run `make lint-fix` before pushing. See [AGENTS.md](./AGENTS.md#code-style) for the rules it enforces.
 
 Once you identified an issue to work on, this is the summary of your basic steps:
 
-* Fork Chain's repository under your GitHub account.
+* Fork the Cronos repository under your GitHub account.
 
 * Clone your fork locally on your machine.
 
@@ -53,13 +53,13 @@ Once you identified an issue to work on, this is the summary of your basic steps
 
 * Include tests that cover all non-trivial code.
 
-* Check you are working on the latest version on master in Chain's official repository. If not, please pull Chain's official repository's master (upstream) into your fork's main branch, and rebase your committed changes or replay your stashed changes in your branch over the latest changes in the upstream version.
+* Check you are working on the latest version of `main` in the official Cronos repository. If not, please pull its `main` (upstream) into your fork's `main` branch, and rebase your committed changes or replay your stashed changes in your branch over the latest changes in the upstream version.
 
 * Run all tests locally and make sure they pass.
 
-* If your changes are of interest to other developers, please make corresponding changes in the official documentation and the changelog.
+* If your changes are of interest to other developers, please update the documentation, and add a changelog entry when users are affected (see [Changelog](#changelog)).
 
-* Push your changes to your fork's branch and open the pull request to Cronos's repository main branch.
+* Push your changes to your fork's branch and open the pull request against the Cronos repository's `main` branch, with a title following [PR titles](#pr-titles).
 
 * In the pull request, complete its checklist, add a clear description of the problem your changes solve, and add the following statement to confirm that your contribution is your own original work: "I hereby certify that my contribution is in accordance with the Developer Certificate of Origin (https://developercertificate.org/)."
 
@@ -113,13 +113,13 @@ Our release process is as follows:
    the release.
 2. If the changes contain consensus-breaking changes, a new `release/vX` (or `release/vX-testnet`) branch is created
    with the previously agreed upgrade handler code.
-   If not, changes are cherry-picked from the trunk/master onto the existing `release/vX` (or `release/vX-testnet`) branch. (See [trunk-based development](https://trunkbaseddevelopment.com/branch-for-release/).)
+   If not, changes are cherry-picked from `main` onto the existing `release/vX` (or `release/vX-testnet`) branch. (See [trunk-based development](https://trunkbaseddevelopment.com/branch-for-release/).)
 3. The target commit on the release branch is tagged with `vX.Y.Z` according to the version number of
    the anticipated release (e.g. `v1.0.0`).
 4. The tag commit push will trigger the CI pipeline -- if the build passes, Go Releaser will publish the respective binaries.
 5. The GitHub release notes are updated according to the changelog, potentially with pointers to the relevant upgrade documentation.
 
-### Developer Certificate of Origin
+## Developer Certificate of Origin
 All contributions to this project are subject to the terms of the Developer Certificate of Origin, available [here](https://developercertificate.org/) and reproduced below:
 
 ```
