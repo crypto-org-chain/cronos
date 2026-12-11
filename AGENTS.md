@@ -1,7 +1,8 @@
-# AGENT.md
+# AGENTS.md
 
-This file provides guidance to coding agents (Claude Code, and others via `@AGENT.md`) when working
-with code in this repository.
+This file provides guidance to coding agents when working with code in this repository. Most tools
+read it natively; Claude Code loads it via `CLAUDE.md`, Gemini CLI via `.gemini/settings.json` and Aider
+via `.aider.conf.yml`.
 
 ## What this is
 
@@ -33,7 +34,8 @@ go test -tags=objstore -run TestName ./x/cronos/keeper # a single test
 make test-race-mempool                                 # mempool concurrency tests (needs -race)
 ```
 
-Default build tags: `netgo objstore pebbledb mainnet nativebyteorder` (+ `ledger` if gcc present).
+Default build tags: `netgo objstore pebbledb mainnet nativebyteorder ledger`. `ledger` is on by default
+(`LEDGER_ENABLED=true`) and the build fails without gcc; set `LEDGER_ENABLED=false` to skip it.
 `COSMOS_BUILD_OPTIONS=rocksdb make install` builds with the RocksDB backend (needs cgo + rocksdb libs);
 a bare `go build`/`ls` in this repo may print harmless "Package rocksdb was not found" pkg-config
 warnings from cgo probing — ignore them.
@@ -60,7 +62,8 @@ TESTS_TO_RUN=upgrade make run-integration-tests  # run only tests with a given p
 
 # Manual, inside the nix shell:
 nix-shell ./integration_tests/shell.nix
-cd integration_tests && pytest -k test_basic      # select by name/marker
+cd integration_tests && pytest -m upgrade       # select by marker
+pytest -k test_basic                              # select by test name
 pytest -k cronos    # some tests run on both geth and cronos; filter by platform
 ```
 
@@ -97,8 +100,8 @@ Cronos does **not** use the vanilla IAVL store for production. Two swappable sub
   neither block-stm nor optimistic execution is active (it is not concurrency-safe).
 - **versiondb** — a separate historical-state store fed by a `StreamingService` (enabled with
   `versiondb.enable`). When on, a custom store loader (`app/storeloader.go`) constrains the loaded IAVL
-  version to not exceed the versiondb version to avoid gaps. Managed via `cronosd` subcommands in
-  `cmd/cronosd/cmd/versiondb.go`.
+  version to not exceed the versiondb version to avoid gaps. Managed via `cronosd changeset`
+  (`cmd/cronosd/cmd/versiondb.go`, only in `rocksdb` builds).
 DB opening / migration lives in `cmd/cronosd/opendb/` and `cmd/cronosd/dbmigrate/`.
 
 ### `x/cronos` — the glue module (`x/cronos/`)
@@ -118,8 +121,9 @@ Lets users register encryption public keys on-chain and exchange encrypted messa
 integration (`x/e2ee/keyring/`) and `autocli` command wiring.
 
 ### Entry point & CLI (`cmd/cronosd/`)
-`main.go` → `cmd/root.go` builds the root command. Custom subcommands beyond the standard SDK set:
-`versiondb`, `migrate_db`/`database`/`patch_db` (DB maintenance), under `cmd/cronosd/cmd/`.
+`main.go` → `cmd/root.go` builds the root command. Custom subcommands beyond the standard SDK set, under
+`cmd/cronosd/cmd/`: `changeset` (versiondb tooling, `rocksdb` builds only) and `database` (alias `db`)
+with `migrate` and `patch` for DB maintenance.
 Address bech32 prefixes are network-dependent (`cmd/cronosd/config/prefix_{mainnet,testnet}.go`),
 selected by the `NETWORK` build tag.
 
@@ -130,11 +134,11 @@ dependencies, and for the most important ones Cronos runs **`crypto-org-chain` f
 `replace` directives in `go.mod`, not the upstream versions**. When reviewing code, auditing behavior,
 or scanning for vulnerabilities, you MUST read the forked source (the `replace` target), not the
 upstream project on GitHub — the fork can and does differ. Resolve the actual code with
-`go list -m -f '{{.Dir}}' <module>` or read it under `vendor/`.
+`go list -m -f '{{.Dir}}' <module>` (there is no `vendor/` directory).
 
 | Concern | Module (import path) | Actual source after `replace` | Pinned version |
 |---|---|---|---|
-| Cosmos SDK (app framework, auth/bank/gov/staking, ante handlers, baseapp) | `github.com/cosmos/cosmos-sdk` | **`github.com/crypto-org-chain/cosmos-sdk`** (fork) | `v0.50.6-...20261208165423-31a4573083a4` (release/v0.55.x) |
+| Cosmos SDK (app framework, auth/bank/gov/staking, ante handlers, baseapp) | `github.com/cosmos/cosmos-sdk` (and `store/v2`, kept on the same commit) | **`github.com/crypto-org-chain/cosmos-sdk`** (fork) | `v0.50.6-...20261208165423-31a4573083a4` (release/v0.55.x) |
 | EVM execution & JSON-RPC (`x/evm`, `x/feemarket`, statedb) | `github.com/evmos/ethermint` | **`github.com/crypto-org-chain/ethermint`** (fork) | `v0.24.1-...20261203215732-7a759769fff1` (develop) |
 | Consensus / networking / mempool | `github.com/cometbft/cometbft` | **`github.com/crypto-org-chain/cometbft`** (fork) | `v0.0.0-...20261208050512-6b7f855dc4d1` (v0.40 line) |
 | IAVL tree (non-memiavl stores) | `github.com/cosmos/iavl` | **`github.com/crypto-org-chain/iavl`** (fork) | `v0.0.0-...20261209163303-fce793f358c5` (release/v1.2.x) |
@@ -142,7 +146,10 @@ upstream project on GitHub — the fork can and does differ. Resolve the actual 
 | EVM crypto / core types | `github.com/ethereum/go-ethereum` | **`github.com/crypto-org-chain/go-ethereum`** (fork) | `v1.10.20-...20261029080720-43022f1730ed` (v1.17 line) |
 | IBC | `github.com/cosmos/ibc-go/v11` | upstream | `v11.2.1-rc1` |
 
-`x/params` is removed; ethermint's `types/legacyparams` keeps `ParameterChangeProposal` decode-only for stored gov proposals (registered by `evmenc.MakeConfig`). The `params` store stays mounted and frozen (no module writes it), so queries at heights before evm consensus version 5 or feemarket version 4 still read them.
+`x/params` is removed; ethermint's `types/legacyparams` keeps `ParameterChangeProposal` decode-only for
+stored gov proposals (registered by `evmenc.MakeConfig`). The `params` store stays mounted and frozen (no
+module writes it), so queries at heights before evm consensus version 5 or feemarket version 4 still
+read them.
 
 **Security-review scope, in priority order:**
 1. **`x/cronos` (this repo)** — precompiles, EVM hooks, token mapping, permissions: the bespoke,
@@ -187,23 +194,42 @@ The rules below are the ones the linters actually enforce here:
   must be used and target a specific linter (`allow-unused: false`). `gosec` runs but G101/G107/G404
   (math/rand) and G115 (integer-overflow conversion) are intentionally excluded.
 
-## Conventions
-
-- **CHANGELOG.md is mandatory for non-trivial PRs.** Add an entry under `## UNRELEASED` in the correct
-  section (`Improvements`, `Bug fixes`, `Chores`) formatted as
-  `* [#PR](https://github.com/crypto-org-chain/cronos/pull/PR) description`. Entries describe the net
-  user-facing effect, not the code change.
-- Commit / PR messages use conventional-commit prefixes: `feat`, `fix`, `chore`, often scoped
-  (`fix(ante):`, `feat(app):`, `fix(versiondb):`).
-- ABCI / consensus-affecting changes generally must be gated behind an upgrade handler in
-  `app/upgrades.go` — do not change deterministic behavior unconditionally.
-- Ethermint is a pinned fork; bumping it uses `scripts/go-update-ethermint.sh`. After any Go dep change,
-  regenerate `gomod2nix.toml`.
-
-## Style guide reference
-
 The canonical written style reference for this repo is the **Uber Go Style Guide**
 (https://github.com/uber-go/guide/blob/master/style.md). Treat **Go Code Review Comments**
 (https://go.dev/wiki/CodeReviewComments) as the assumed baseline, since much of it is already encoded in
 the linters (e.g. `revive`'s exported-doc-comment rule). `.golangci.yml` remains the actual source of
 truth for enforcement; the Uber guide just explains the intent behind those rules.
+
+## Code comments
+
+Default to no comment. Write one only when the code cannot say it: a non-obvious *why*, an invariant, a
+consensus/determinism or security constraint, a workaround for an external bug, or a surprising edge
+case. One or two lines, plain and direct.
+
+- Never restate the code (`// loop over txs`, `// return error`).
+- Never narrate the change (`// added for X`, `// moved from Y`, `// now checks Z`); that belongs in the
+  commit message.
+- No ticket, PR or review references unless the surrounding code already uses them.
+- Only state what you have verified in the code. No guesses about callers, inputs or intent.
+- Exported identifiers get a short doc comment starting with the identifier's name (see Code style);
+  don't repeat the signature.
+- When you change code, fix or remove comments it makes wrong. Otherwise leave existing comments alone.
+
+## Conventions
+
+- ABCI / consensus-affecting changes generally must be gated behind an upgrade handler in
+  `app/upgrades.go` — do not change deterministic behavior unconditionally.
+- Ethermint is a pinned fork; bumping it uses `scripts/go-update-ethermint.sh`. After any Go dep change,
+  regenerate `gomod2nix.toml`.
+
+## PR titles and changelog
+
+Full rules: [`CONTRIBUTING.md`](./CONTRIBUTING.md#pr-titles). In short:
+
+- PR title (it becomes the commit on `main`): Conventional Commits, `type(scope): summary`, `!` for
+  consensus- or client-breaking changes; one lowercase imperative sentence stating the intent, no period.
+- PR body: the problem, then the solution.
+- Changelog: one entry per PR under `## UNRELEASED` in `CHANGELOG.md`, only when users of the chain,
+  node or RPC see a change, in `State Machine Breaking`, `Client Breaking`, `Features`, `Improvements`
+  or `Bug fixes`: `* [#N](https://github.com/crypto-org-chain/cronos/pull/N) <PR title>.` Don't touch
+  existing entries.
