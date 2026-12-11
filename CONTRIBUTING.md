@@ -65,57 +65,45 @@ Once you identified an issue to work on, this is the summary of your basic steps
 
 * The reviewer will either accept and merge your pull request, or leave comments requesting changes via the GitHub PR interface (you should then make changes by pushing directly to your existing PR branch).
 
+### PR titles
+
+PRs are squash- or rebase-merged (merge commits are disabled), so the PR title becomes the commit
+message on `main`.
+
+* Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), checked by the `Lint PR`
+  workflow: `type(scope): summary`, e.g. `fix(mempool): ...`, `feat(app): ...`, `fix(versiondb): ...`.
+* Add `!` for consensus- or client-breaking changes (`feat!:`, `fix(app)!:`).
+* The summary is one sentence stating the intent or user-visible effect, not the mechanics: lowercase,
+  imperative, no trailing period.
+* The PR body states the problem, then the solution.
+
 ### Changelog
 
-Every non-trivial PR must update the [CHANGELOG.md](./CHANGELOG.md).
+Every PR that changes something for users of the chain, node or RPC must update the
+[CHANGELOG.md](./CHANGELOG.md). Skip it when nothing changes for them (docs, tests).
 
 The Changelog is *not* a record of what Pull Requests were merged;
 the commit history already shows that. The Changelog is a notice to the user
-about how their expectations of the software should be modified. 
+about how their expectations of the software should be modified.
 It is part of the UX of a release and is a *critical* user facing integration point.
-The Changelog must be clean, inviting, and readable, with concise, meaningful entries. 
-Entries must be semantically meaningful to users. If a change takes multiple
-Pull Requests to complete, it should likely have only a single entry in the
-Changelog describing the net effect to the user.
+Entries must be semantically meaningful to users, not fellow developers.
 
-When writing Changelog entries, ensure they are targeting users of the software,
-not fellow developers. Developers have much more context and care about more
-things than users do. Changelogs are for users. 
+* Add one entry per PR, describing its net effect for users.
+* Put it under `## UNRELEASED` in the matching section, creating the section if missing:
+  `State Machine Breaking`, `Client Breaking`, `Features`, `Improvements`, `Bug Fixes`.
+* Format it as follows, using the PR title as the description:
+  ```
+  * [#N](https://github.com/crypto-org-chain/cronos/pull/N) <PR title>.
+  ```
+  This means the PR should be opened first so the entry can use its number.
+* Don't edit, reorder or reformat existing entries.
 
-Changelog structure is modeled after 
-[Tendermint
-Core](https://github.com/tendermint/tendermint/blob/master/CHANGELOG.md)
-and 
-[Hashicorp Consul](http://github.com/hashicorp/consul/tree/master/CHANGELOG.md).
-See those changelogs for examples.
+### Code comments
 
-Changes for a given release should be split between the five sections: Security, Breaking
-Changes, Features, Improvements, Bug Fixes.
-
-Changelog entries should be formatted as follows:
-```
-- [pkg] \#xxx Some description about the change (@contributor)
-```
-Here, `pkg` is the part of the code that changed (typically a
-top-level crate, but could be <crate>/<module>), `xxx` is the pull-request number, and `contributor`
-is the author/s of the change.
-
-It's also acceptable for `xxx` to refer to the relevant issue number, but pull-request
-numbers are preferred.
-Note this means pull-requests should be opened first so the changelog can then
-be updated with the pull-request's number.
-
-Changelog entries should be ordered alphabetically according to the
-`pkg`, and numerically according to the pull-request number.
-
-Changes with multiple classifications should be doubly included (eg. a bug fix
-that is also a breaking change should be recorded under both).
-
-Breaking changes are further subdivided according to the APIs/users they impact.
-Any change that effects multiple APIs/users should be recorded multiply - for
-instance, a change to some core protocol data structure might need to be
-reflected both as breaking the core protocol but also breaking any APIs where core data structures are
-exposed.
+Default to no comment. Write one only when the code cannot say it: a non-obvious *why*, an invariant,
+a consensus/determinism or security constraint, a workaround for an external bug, or a surprising edge
+case. Don't restate the code or narrate the change; that belongs in the commit message. The full rules
+are in [AGENTS.md](./AGENTS.md#code-comments).
 
 ## Releases
 

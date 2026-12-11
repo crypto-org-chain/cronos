@@ -205,27 +205,15 @@ truth for enforcement; the Uber guide just explains the intent behind those rule
 
 ## PR titles and changelog
 
-PRs are squash- or rebase-merged (merge commits are disabled), so the PR title becomes the commit
-message on `main`.
+Full rules: [`CONTRIBUTING.md`](./CONTRIBUTING.md#pr-titles). In short:
 
-PR title:
-
-- Conventional Commits, checked by the `Lint PR` workflow: `type(scope): summary`, e.g. `fix(mempool): ...`,
-  `feat(app): ...`, `fix(versiondb): ...`.
-- Add `!` for consensus- or client-breaking changes (`feat!:`, `fix(app)!:`).
-- The summary is one sentence stating the intent or user-visible effect, not the mechanics: lowercase,
-  imperative, no trailing period.
-- The PR body states the problem, then the solution.
-
-Changelog (`CHANGELOG.md`; follow its existing format):
-
-- One entry per PR describing the net effect for users of the chain, node or RPC. Skip it when nothing
-  changes for them (docs, tests).
-- Add it under `## UNRELEASED` in the matching section, creating the section if missing:
-  `State Machine Breaking`, `Client Breaking`, `Features`, `Improvements`, `Bug Fixes`.
-- Format: `* [#N](https://github.com/crypto-org-chain/cronos/pull/N) <PR title>.` Open the PR first to
-  get `N`.
-- Don't edit, reorder or reformat existing entries.
+- PR title (it becomes the commit on `main`): Conventional Commits, `type(scope): summary`, `!` for
+  consensus- or client-breaking changes; one lowercase imperative sentence stating the intent, no period.
+- PR body: the problem, then the solution.
+- Changelog: one entry per PR under `## UNRELEASED` in `CHANGELOG.md`, only when users of the chain,
+  node or RPC see a change, in `State Machine Breaking`, `Client Breaking`, `Features`, `Improvements`
+  or `Bug Fixes`: `* [#N](https://github.com/crypto-org-chain/cronos/pull/N) <PR title>.` Don't touch
+  existing entries.
 
 ## Code comments
 
