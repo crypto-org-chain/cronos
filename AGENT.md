@@ -130,11 +130,11 @@ dependencies, and for the most important ones Cronos runs **`crypto-org-chain` f
 `replace` directives in `go.mod`, not the upstream versions**. When reviewing code, auditing behavior,
 or scanning for vulnerabilities, you MUST read the forked source (the `replace` target), not the
 upstream project on GitHub — the fork can and does differ. Resolve the actual code with
-`go list -m -f '{{.Dir}}' <module>` or read it under `vendor/`.
+`go list -m -f '{{.Dir}}' <module>` (there is no `vendor/` directory).
 
 | Concern | Module (import path) | Actual source after `replace` | Pinned version |
 |---|---|---|---|
-| Cosmos SDK (app framework, auth/bank/gov/staking, ante handlers, baseapp) | `github.com/cosmos/cosmos-sdk` | **`github.com/crypto-org-chain/cosmos-sdk`** (fork) | `v0.50.6-...20261208165423-31a4573083a4` (release/v0.55.x) |
+| Cosmos SDK (app framework, auth/bank/gov/staking, ante handlers, baseapp) | `github.com/cosmos/cosmos-sdk` (and `store/v2`, kept on the same commit) | **`github.com/crypto-org-chain/cosmos-sdk`** (fork) | `v0.50.6-...20261208165423-31a4573083a4` (release/v0.55.x) |
 | EVM execution & JSON-RPC (`x/evm`, `x/feemarket`, statedb) | `github.com/evmos/ethermint` | **`github.com/crypto-org-chain/ethermint`** (fork) | `v0.24.1-...20261203215732-7a759769fff1` (develop) |
 | Consensus / networking / mempool | `github.com/cometbft/cometbft` | **`github.com/crypto-org-chain/cometbft`** (fork) | `v0.0.0-...20261208050512-6b7f855dc4d1` (v0.40 line) |
 | IAVL tree (non-memiavl stores) | `github.com/cosmos/iavl` | **`github.com/crypto-org-chain/iavl`** (fork) | `v0.0.0-...20261209163303-fce793f358c5` (release/v1.2.x) |
@@ -189,12 +189,6 @@ The rules below are the ones the linters actually enforce here:
 
 ## Conventions
 
-- **CHANGELOG.md is mandatory for non-trivial PRs.** Add an entry under `## UNRELEASED` in the correct
-  section (`Improvements`, `Bug fixes`, `Chores`) formatted as
-  `* [#PR](https://github.com/crypto-org-chain/cronos/pull/PR) description`. Entries describe the net
-  user-facing effect, not the code change.
-- Commit / PR messages use conventional-commit prefixes: `feat`, `fix`, `chore`, often scoped
-  (`fix(ante):`, `feat(app):`, `fix(versiondb):`).
 - ABCI / consensus-affecting changes generally must be gated behind an upgrade handler in
   `app/upgrades.go` — do not change deterministic behavior unconditionally.
 - Ethermint is a pinned fork; bumping it uses `scripts/go-update-ethermint.sh`. After any Go dep change,
@@ -207,3 +201,42 @@ The canonical written style reference for this repo is the **Uber Go Style Guide
 (https://go.dev/wiki/CodeReviewComments) as the assumed baseline, since much of it is already encoded in
 the linters (e.g. `revive`'s exported-doc-comment rule). `.golangci.yml` remains the actual source of
 truth for enforcement; the Uber guide just explains the intent behind those rules.
+
+## PR titles and changelog
+
+PRs are squash- or rebase-merged (merge commits are disabled), so the PR title becomes the commit
+message on `main`.
+
+PR title:
+
+- Conventional Commits, checked by the `Lint PR` workflow: `type(scope): summary`, e.g. `fix(mempool): ...`,
+  `feat(app): ...`, `fix(versiondb): ...`.
+- Add `!` for consensus- or client-breaking changes (`feat!:`, `fix(app)!:`).
+- The summary is one sentence stating the intent or user-visible effect, not the mechanics: lowercase,
+  imperative, no trailing period.
+- The PR body states the problem, then the solution.
+
+Changelog (`CHANGELOG.md`; follow its existing format):
+
+- One entry per PR describing the net effect for users of the chain, node or RPC. Skip it when nothing
+  changes for them (docs, tests).
+- Add it under `## UNRELEASED` in the matching section, creating the section if missing:
+  `State Machine Breaking`, `Client Breaking`, `Features`, `Improvements`, `Bug Fixes`.
+- Format: `* [#N](https://github.com/crypto-org-chain/cronos/pull/N) <PR title>.` Open the PR first to
+  get `N`.
+- Don't edit, reorder or reformat existing entries.
+
+## Code comments
+
+Default to no comment. Write one only when the code cannot say it: a non-obvious *why*, an invariant, a
+consensus/determinism or security constraint, a workaround for an external bug, or a surprising edge
+case. One or two lines, plain and direct.
+
+- Never restate the code (`// loop over txs`, `// return error`).
+- Never narrate the change (`// added for X`, `// moved from Y`, `// now checks Z`); that belongs in the
+  commit message.
+- No ticket, PR or review references unless the surrounding code already uses them.
+- Only state what you have verified in the code. No guesses about callers, inputs or intent.
+- Exported identifiers get a short doc comment starting with the identifier's name (see Code style);
+  don't repeat the signature.
+- When you change code, fix or remove comments it makes wrong. Otherwise leave existing comments alone.
