@@ -231,5 +231,5 @@ Full rules: [`CONTRIBUTING.md`](./CONTRIBUTING.md#pr-titles). In short:
 - PR body: the problem, then the solution.
 - Changelog: one entry per PR under `## UNRELEASED` in `CHANGELOG.md`, only when users of the chain,
   node or RPC see a change, in `State Machine Breaking`, `Client Breaking`, `Features`, `Improvements`
-  or `Bug Fixes`: `* [#N](https://github.com/crypto-org-chain/cronos/pull/N) <PR title>.` Don't touch
+  or `Bug fixes`: `* [#N](https://github.com/crypto-org-chain/cronos/pull/N) <PR title>.` Don't touch
   existing entries.

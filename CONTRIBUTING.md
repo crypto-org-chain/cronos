@@ -90,7 +90,7 @@ Entries must be semantically meaningful to users, not fellow developers.
 
 * Add one entry per PR, describing its net effect for users.
 * Put it under `## UNRELEASED` in the matching section, creating the section if missing:
-  `State Machine Breaking`, `Client Breaking`, `Features`, `Improvements`, `Bug Fixes`.
+  `State Machine Breaking`, `Client Breaking`, `Features`, `Improvements`, `Bug fixes`.
 * Format it as follows, using the PR title as the description:
   ```
   * [#N](https://github.com/crypto-org-chain/cronos/pull/N) <PR title>.
