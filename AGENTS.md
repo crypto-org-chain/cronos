@@ -1,6 +1,6 @@
-# AGENT.md
+# AGENTS.md
 
-This file provides guidance to coding agents (Claude Code, and others via `@AGENT.md`) when working
+This file provides guidance to coding agents (read natively by most tools; Claude Code loads it via `CLAUDE.md`) when working
 with code in this repository.
 
 ## What this is
