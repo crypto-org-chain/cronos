@@ -148,8 +148,10 @@ upstream project on GitHub — the fork can and does differ. Resolve the actual 
 
 `x/params` is removed; ethermint's `types/legacyparams` keeps `ParameterChangeProposal` decode-only for
 stored gov proposals (registered by `evmenc.MakeConfig`). The `params` store stays mounted and frozen (no
-module writes it), so queries at heights before evm consensus version 5 or feemarket version 4 still
-read them.
+module writes it) because historical queries still read it: feemarket before consensus version 4 reads
+it entirely; evm at version 3 or earlier reads it entirely, and at version 4 reads the v4 per-key
+layout first, falling back to `params` only for keys v4 left empty (false bools, empty denom, no extra
+EIPs). See `GetParams` in ethermint's `x/evm/keeper/params.go` and `x/feemarket/keeper/params.go`.
 
 **Security-review scope, in priority order:**
 1. **`x/cronos` (this repo)** — precompiles, EVM hooks, token mapping, permissions: the bespoke,

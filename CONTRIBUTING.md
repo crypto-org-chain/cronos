@@ -102,8 +102,9 @@ Entries must be semantically meaningful to users, not fellow developers.
 
 Default to no comment. Write one only when the code cannot say it: a non-obvious *why*, an invariant,
 a consensus/determinism or security constraint, a workaround for an external bug, or a surprising edge
-case. Don't restate the code or narrate the change; that belongs in the commit message. The full rules
-are in [AGENTS.md](./AGENTS.md#code-comments).
+case. Don't restate the code or narrate the change; that belongs in the commit message. Exported
+identifiers still get a short doc comment (`revive` requires it). The full rules are in
+[AGENTS.md](./AGENTS.md#code-comments).
 
 ## Releases
 
