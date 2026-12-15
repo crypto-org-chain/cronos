@@ -34,6 +34,7 @@ jobs:
           # GO-2025-3443 is a legacy allowlisted entry. Any other GO-ID fails the job.
           ALLOWED="GO-2025-3443"
 
+          # pipefail alone keeps only the last failing status, which would let a failed report write pass as findings
           set +e
           make vulncheck 2>&1 | tee govulncheck-output.txt
           read -r make_status tee_status <<< "${PIPESTATUS[*]}"
