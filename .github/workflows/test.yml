@@ -23,8 +23,6 @@ jobs:
     env:
       TESTS_TO_RUN: ${{ matrix.tests }}
     steps:
-      - name: Create more disk space
-        run: sudo rm -rf /usr/share/dotnet && sudo rm -rf /opt/ghc && sudo rm -rf "/usr/local/share/boost" && sudo rm -rf "$AGENT_TOOLSDIRECTORY"
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -32,9 +30,16 @@ jobs:
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
           files: |
-            docs
+            docs/**
             *.md
             **/*.md
+            .github/**
+            !.github/workflows/test.yml
+            .claude/**
+            .gemini/**
+            .aider.conf.yml
+            .codecov.yml
+            .mergify.yml
       - id: changed-upgrade-files
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         if: matrix.tests == 'upgrade' && github.event_name == 'pull_request' && steps.changed-files.outputs.only_changed == 'false'
@@ -76,6 +81,10 @@ jobs:
       - id: skip-upgrade
         if: matrix.tests == 'upgrade' && github.event_name == 'pull_request' && steps.changed-upgrade-files.outputs.any_changed == 'false'
         run: echo "skip=true" >> $GITHUB_OUTPUT
+      - name: Create more disk space
+        if: steps.changed-files.outputs.only_changed == 'false' && steps.skip-upgrade.outputs.skip != 'true'
+        # Takes about a minute and the space is only needed later, so don't wait for it.
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" > /dev/null 2>&1 &
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-25.11
@@ -144,9 +153,16 @@ jobs:
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
           files: |
-            docs
+            docs/**
             *.md
             **/*.md
+            .github/**
+            !.github/workflows/test.yml
+            .claude/**
+            .gemini/**
+            .aider.conf.yml
+            .codecov.yml
+            .mergify.yml
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-25.11

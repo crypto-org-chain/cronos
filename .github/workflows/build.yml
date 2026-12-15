@@ -16,7 +16,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, macos-15]
+        include:
+          - os: ubuntu-latest
+            target: Linux_x86_64
+          - os: ubuntu-latest
+            target: Linux_arm64
+          - os: ubuntu-latest
+            target: Windows_x86_64
+          - os: macos-latest
+            target: Darwin_arm64
+          - os: macos-15
+            target: Darwin_arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -52,9 +62,10 @@ jobs:
         if: steps.changed-files.outputs.any_changed == 'true'
         env:
           SKIP_TESTNET: "1"
+          RELEASE_TARGETS: ${{ matrix.target }}
 
-      - name: Install Wine (Ubuntu only)
-        if: matrix.os == 'ubuntu-latest' && steps.changed-files.outputs.any_changed == 'true'
+      - name: Install Wine (Windows target only)
+        if: matrix.target == 'Windows_x86_64' && steps.changed-files.outputs.any_changed == 'true'
         run: |
           set -euo pipefail
 
@@ -136,7 +147,7 @@ jobs:
           fi
 
       - name: Smoke test Windows tarballs under Wine
-        if: matrix.os == 'ubuntu-latest' && steps.changed-files.outputs.any_changed == 'true'
+        if: matrix.target == 'Windows_x86_64' && steps.changed-files.outputs.any_changed == 'true'
         run: |
           set -euo pipefail
 
@@ -308,7 +319,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: "cronosd-tarball-${{ matrix.os }}"
+          name: "cronosd-tarball-${{ matrix.os }}-${{ matrix.target }}"
           path: "*.tar.gz"
           if-no-files-found: ignore
 
@@ -377,6 +388,11 @@ jobs:
           extra_nix_config: |
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
         if: steps.changed-files.outputs.any_changed == 'true'
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        if: steps.changed-files.outputs.any_changed == 'true'
+        with:
+          name: cronos
+          skipPush: true
       - name: gomod2nix
         run: nix develop -c gomod2nix
         if: steps.changed-files.outputs.any_changed == 'true'
@@ -385,7 +401,7 @@ jobs:
         run: |
           set +e
           (git diff --no-ext-diff --exit-code)
-          echo "name=changed::$?" >> $GITHUB_OUTPUT
+          echo "changed=$?" >> $GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
         if: steps.changes.outputs.changed == 1
         with:
@@ -404,7 +420,8 @@ jobs:
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
           files: |
-            contracts
+            contracts/**
+            .github/workflows/build.yml
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-25.11
@@ -428,7 +445,7 @@ jobs:
         run: |
           set +e
           (git diff --no-ext-diff --exit-code)
-          echo "name=changed::$?" >> $GITHUB_OUTPUT
+          echo "changed=$?" >> $GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
         if: steps.changes.outputs.changed == 1
         with:
