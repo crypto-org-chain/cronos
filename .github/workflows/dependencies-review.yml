@@ -34,12 +34,18 @@ jobs:
           # GO-2025-3443 is a legacy allowlisted entry. Any other GO-ID fails the job.
           ALLOWED="GO-2025-3443"
 
-          set -o pipefail
-          status=0
-          make vulncheck 2>&1 | tee govulncheck-output.txt || status=$?
+          set +e
+          make vulncheck 2>&1 | tee govulncheck-output.txt
+          read -r make_status tee_status <<< "${PIPESTATUS[*]}"
+          set -e
+
+          if [ "$tee_status" -ne 0 ]; then
+            echo "::error::could not write the govulncheck report"
+            exit 1
+          fi
 
           # `make` returns the same code for findings and for a scan that could not run
-          if [ "$status" -ne 0 ] && ! grep -q '^Vulnerability #' govulncheck-output.txt; then
+          if [ "$make_status" -ne 0 ] && ! grep -q '^Vulnerability #' govulncheck-output.txt; then
             echo "::error::govulncheck failed to execute"
             exit 1
           fi
