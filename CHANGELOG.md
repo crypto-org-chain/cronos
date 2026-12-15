@@ -12,6 +12,7 @@
 
 ### Bug fixes
 
+* [#2290](https://github.com/crypto-org-chain/cronos/pull/2290) chore(deps): bump go to 1.26.12.
 * [#2281](https://github.com/crypto-org-chain/cronos/pull/2281) fix(deps): replace store/v2 with the crypto-org-chain cosmos-sdk fork.
 * [#2275](https://github.com/crypto-org-chain/cronos/pull/2275) fix(app): refresh the proposal blocklist only from committed state.
 * [#2267](https://github.com/crypto-org-chain/cronos/pull/2267) fix(mempool): report an exact eth tx resend as ErrTxInMempoolCache instead of a replacement.
