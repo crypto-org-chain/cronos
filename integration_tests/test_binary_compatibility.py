@@ -28,6 +28,7 @@ from .utils import (
     deploy_contract,
     edit_ini_sections,
     send_transaction,
+    wait_for_catch_up,
     wait_for_new_blocks,
     wait_for_port,
 )
@@ -370,9 +371,11 @@ def upgrade_node(cronos, node_idx, new_binary_path, initial_version, new_version
     cronos.supervisorctl("start", node_name)
     print()
 
-    # Wait for node to restart
     print("Waiting for node to restart...\n")
-    time.sleep(10)
+    try:
+        wait_for_catch_up(cronos, node_idx, timeout=60)
+    except TimeoutError:
+        pass  # check_for_breaking_change reports why the node is stuck
     print()
 
     # Check if all nodes are still progressing
@@ -538,7 +541,6 @@ def test_binary_compatibility(tmp_path_factory):
 
         # Wait for network to start
         wait_for_port(ports.evmrpc_port(cronos.base_port(0)))
-        time.sleep(5)
 
         # Try to wait for initial blocks
         try:

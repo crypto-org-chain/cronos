@@ -61,7 +61,7 @@ func withDecodeCache(m *Manager, decoder sdk.TxDecoder, encoder sdk.TxEncoder) {
 
 type storingPool struct{ fakePool }
 
-func (p *storingPool) Insert(_ context.Context, tx sdk.Tx) error {
+func (p *storingPool) Insert(_ context.Context, tx sdk.Tx, _ sdkmempool.InsertOption) error {
 	p.txs = append(p.txs, tx)
 	return nil
 }
@@ -76,7 +76,7 @@ func (r insertingRunner) RunTx(_ sdk.ExecMode, _ []byte, tx sdk.Tx, _ int, _ sto
 	if eth, ok := tx.(*ethTx); ok {
 		r.ante.Set(anteKey(eth))
 	}
-	return sdk.GasInfo{}, &sdk.Result{}, nil, r.pool.Insert(context.Background(), tx)
+	return sdk.GasInfo{}, &sdk.Result{}, nil, r.pool.Insert(context.Background(), tx, sdkmempool.InsertOption{})
 }
 
 var encodePanicTx = newEthTx(common.Address{0x1}, 7)
@@ -120,8 +120,8 @@ func (s *RecoverTestSuite) TestAdmissionRecoversPanics() {
 		malleate     func(m *Manager)
 		call         func(m *Manager) (uint32, string, error)
 		path         string
-		where        string // the panic site, as passed to panicking
-		encodePanics bool   // the tx must be rejected before RunTx touches ante state or the pool
+		where        string
+		encodePanics bool // the tx must be rejected before RunTx touches ante state or the pool
 	}{
 		{
 			name: "peer InsertTx, panic in preVerify before the admission gate",
@@ -239,7 +239,9 @@ func (s *RecoverTestSuite) TestNewManagerLogsRecoveredPanics() {
 
 type panickingPool struct{ fakePool }
 
-func (*panickingPool) SelectBy(context.Context, [][]byte, func(sdk.Tx) bool) { panicking("scan") }
+func (*panickingPool) SelectBy(context.Context, [][]byte, func(sdkmempool.PooledTx) bool) {
+	panicking("scan")
+}
 
 type panicGasTx struct{ ptrTx }
 
@@ -272,7 +274,7 @@ func (s *RecoverTestSuite) TestReapRecoversPanics() {
 		pool     sdkmempool.Mempool
 		expTxs   []string
 		expPath  any // path field of each error line; nil for a plain encode error
-		expPanic any // panic field of each error line
+		expPanic any
 		expTx    any // tx field of each error line; nil when the tx has no bytes yet
 	}{
 		{
@@ -410,7 +412,7 @@ func (s *RecoverTestSuite) TestRecheckRecoversPanics() {
 			f.a.logger = logger
 			poison := &poisonTx{ptrTx: ptrTx{id: 1}}
 			f.signer.m[poison] = []sdkmempool.SignerData{sdkmempool.NewSignerData(sdk.AccAddress("alice"), 0)}
-			s.Require().NoError(f.pool.Insert(sdk.Context{}, poison))
+			s.Require().NoError(f.pool.Insert(sdk.Context{}, poison, sdkmempool.InsertOption{}))
 			f.enc.Set(poison, []byte("alice-0"))
 			sibling := f.add(2, "alice", 1, "alice-1")
 			f.a.recheckSenders = map[string]struct{}{alice: {}}
@@ -556,7 +558,7 @@ func (s *RecoverTestSuite) TestStagingSkipsPanickingTx() {
 	}
 }
 
-func (s *RecoverTestSuite) TestFinalizeNeutralMempoolRemove() {
+func (s *RecoverTestSuite) TestPriorityMempoolFinalizeRemove() {
 	pooled, poison, unkeyed := &ptrTx{id: 1}, &ptrTx{id: 2}, &ptrTx{id: 3}
 	finalize := sdkmempool.RemoveReason{Caller: sdkmempool.CallerRunTxFinalize}
 	recheck := sdkmempool.RemoveReason{Caller: sdkmempool.CallerRunTxRecheck}
@@ -567,7 +569,7 @@ func (s *RecoverTestSuite) TestFinalizeNeutralMempoolRemove() {
 		reason    sdkmempool.RemoveReason
 		nilLogger bool
 		expErr    bool
-		expLogged bool // the panic is logged under panicPathFinalizeRemove
+		expLogged bool
 		expPooled bool
 	}{
 		{name: "finalize removes the pooled tx", tx: pooled, reason: finalize},
@@ -583,23 +585,23 @@ func (s *RecoverTestSuite) TestFinalizeNeutralMempoolRemove() {
 			signer := fakeSigner{m: map[sdk.Tx][]sdkmempool.SignerData{
 				pooled: {sdkmempool.NewSignerData(sdk.AccAddress("alice"), 0)},
 			}}
-			pool := sdkmempool.NewPriorityMempool(sdkmempool.PriorityNonceMempoolConfig[int64]{
-				TxPriority:      sdkmempool.NewDefaultTxPriority(),
-				SignerExtractor: poisonSigner{signer, poison},
-			})
-			s.Require().NoError(pool.Insert(sdk.Context{}, pooled))
 			recorder := &recordingLogger{Logger: log.NewNopLogger()}
 			var logger log.Logger = recorder
 			if tc.nilLogger {
 				logger = nil
 			}
+			pool := NewPriorityMempool(sdkmempool.PriorityNonceMempoolConfig[int64]{
+				TxPriority:      sdkmempool.NewDefaultTxPriority(),
+				SignerExtractor: poisonSigner{signer, poison},
+			}, logger)
+			s.Require().NoError(pool.Insert(sdk.Context{}, pooled, sdkmempool.InsertOption{}))
 
 			var err error
 			s.Require().NotPanics(func() {
-				err = NewFinalizeNeutralMempool(pool, logger).RemoveWithReason(context.Background(), tc.tx, tc.reason)
+				err = pool.RemoveWithReason(context.Background(), tc.tx, tc.reason)
 			})
 			s.Require().Equal(tc.expErr, err != nil, err)
-			s.Require().Equal(tc.expPooled, poolHas(pool, pooled))
+			s.Require().Equal(tc.expPooled, poolHas(pool.PriorityNonceMempool, pooled))
 			if !tc.expLogged {
 				s.Require().Empty(recorder.errors)
 				return
@@ -612,7 +614,7 @@ func (s *RecoverTestSuite) TestFinalizeNeutralMempoolRemove() {
 
 type recordingLogger struct {
 	log.Logger
-	errors [][]any // keyvals of each Error call
+	errors [][]any
 }
 
 func (l *recordingLogger) Error(_ string, keyvals ...any) { l.errors = append(l.errors, keyvals) }

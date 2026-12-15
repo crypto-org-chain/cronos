@@ -36,6 +36,10 @@ updates:
   # Tracked via .github/workflows/dependabot-ethermint.yml (pseudo-version on develop).
   - dependency-name: "github.com/evmos/ethermint"
   - dependency-name: "github.com/crypto-org-chain/ethermint"
+  # Consensus-breaking: MsgStoreBlockList.ValidateBasic depends on age's header parsing; bump only in a chain upgrade.
+  - dependency-name: "filippo.io/age"
+  # Must match the RocksDB version pinned in nix/rocksdb.nix; bump together.
+  - dependency-name: "github.com/linxGnu/grocksdb"
   groups:
     cosmos-sdk:
       patterns:
