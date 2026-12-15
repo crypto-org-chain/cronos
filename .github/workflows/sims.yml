@@ -17,11 +17,12 @@ on:
 
 # issue_comment runs have the default branch as github.ref, so grouping them by ref
 # would let any PR comment cancel the simulations on main.
+# The actor keeps an outsider's /runsim from cancelling a team member's run.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{
       github.event_name != 'issue_comment' && github.ref
-      || startsWith(github.event.comment.body, '/runsim') && format('runsim-{0}', github.event.issue.number)
+      || startsWith(github.event.comment.body, '/runsim') && format('runsim-{0}-{1}', github.event.issue.number, github.actor)
       || github.run_id }}
   cancel-in-progress: true
 
@@ -185,7 +186,7 @@ jobs:
             go.mod
             go.sum
         if: github.event_name == 'push' || github.event_name == 'pull_request'
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary
@@ -243,7 +244,7 @@ jobs:
             go.mod
             go.sum
         if: github.event_name == 'push' || github.event_name == 'pull_request'
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary
@@ -301,7 +302,7 @@ jobs:
             go.mod
             go.sum
         if: github.event_name == 'push' || github.event_name == 'pull_request'
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary
@@ -359,7 +360,7 @@ jobs:
             go.mod
             go.sum
         if: github.event_name == 'push' || github.event_name == 'pull_request'
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary
