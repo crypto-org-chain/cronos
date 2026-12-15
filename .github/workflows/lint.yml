@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-go@v7
         if: steps.changed-files.outputs.any_modified == 'true'
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         if: steps.changed-files.outputs.any_modified == 'true'
         with:
