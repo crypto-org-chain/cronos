@@ -285,8 +285,12 @@ func (v *diffVerifier) PrepareProposalVerifyTx(tx sdk.Tx) ([]byte, error) {
 	return bz, nil
 }
 
-func (v *diffVerifier) ProcessProposalVerifyTx(bz []byte) (sdk.Tx, error) {
-	return v.TxDecode(bz)
+func (v *diffVerifier) ProcessProposalVerifyTx(bz []byte) (sdk.Tx, uint64, error) {
+	tx, err := v.TxDecode(bz)
+	if err != nil {
+		return nil, 0, err
+	}
+	return tx, tx.(*diffTx).gas, nil
 }
 
 type proposalPathHarness struct {
@@ -316,7 +320,7 @@ func (h *proposalPathHarness) newPool() *mempool.PriorityNonceMempool[int64] {
 		SignerExtractor: diffSignerExtractor{},
 	})
 	for _, tx := range h.txs {
-		require.NoError(h.t, pool.Insert(h.ctx.WithPriority(tx.priority), tx))
+		require.NoError(h.t, pool.Insert(h.ctx.WithPriority(tx.priority), tx, mempool.InsertOption{}))
 	}
 	return pool
 }
