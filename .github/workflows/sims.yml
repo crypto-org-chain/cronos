@@ -109,7 +109,7 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'pull_request' 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.12'
+          go-version: '1.26.11'
           # /runsim builds PR code in the default branch's cache scope: never save from it
           cache: ${{ github.event_name != 'issue_comment' }}
       - name: Display go version
@@ -132,7 +132,7 @@ jobs:
     steps:
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.12'
+          go-version: '1.26.11'
       - name: Display go version
         run: go version
       - name: Install runsim
@@ -172,7 +172,7 @@ jobs:
           submodules: true
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.12'
+          go-version: '1.26.11'
           # /runsim builds PR code in the default branch's cache scope: never save from it
           cache: ${{ github.event_name != 'issue_comment' }}
       - name: Display go version
@@ -230,7 +230,7 @@ jobs:
           submodules: true
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.12'
+          go-version: '1.26.11'
           # /runsim builds PR code in the default branch's cache scope: never save from it
           cache: ${{ github.event_name != 'issue_comment' }}
       - name: Display go version
@@ -288,7 +288,7 @@ jobs:
           submodules: true
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.12'
+          go-version: '1.26.11'
           # /runsim builds PR code in the default branch's cache scope: never save from it
           cache: ${{ github.event_name != 'issue_comment' }}
       - name: Display go version
@@ -346,7 +346,7 @@ jobs:
           submodules: true
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.12'
+          go-version: '1.26.11'
           # /runsim builds PR code in the default branch's cache scope: never save from it
           cache: ${{ github.event_name != 'issue_comment' }}
       - name: Display go version

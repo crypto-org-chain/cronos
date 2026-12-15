@@ -1,6 +1,6 @@
 module github.com/crypto-org-chain/cronos
 
-go 1.26.12
+go 1.26.11
 
 require (
 	cosmossdk.io/api v1.1.0
