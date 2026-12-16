@@ -9,8 +9,10 @@ import (
 // unblockableHexAddresses is the hardcoded set of EVM addresses that must never
 // be blocked by either the mempool or the consensus blocklist. Entries here are
 // filtered out when building both blocklist lookup maps, so they can never take
-// effect regardless of node config or on-chain MsgStoreBlockList contents. This
-// list is intentionally not configurable.
+// effect regardless of node config or on-chain MsgStoreBlockList contents.
+// MsgRegisterPreinstalls also refuses to install code at these addresses, so
+// changing the list is consensus breaking. This list is intentionally not
+// configurable.
 var unblockableHexAddresses = []string{
 	"0x007F588ca3FFe53F20cb03553Ca38bb13542FF89",
 	"0x4356e8c6Ddca1964b22ECd35cb74A74BDdeDe2a3",

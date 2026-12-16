@@ -803,7 +803,7 @@ func New(
 
 	app.GovKeeper = *govKeeper.SetHooks(
 		govtypes.NewMultiGovHooks(
-		// register the governance hooks
+			preinstallGovHooks{getProposal: govKeeper.Proposals.Get},
 		),
 	)
 
@@ -883,7 +883,7 @@ func New(
 
 		// Ethermint app modules
 		feemarket.NewAppModule(app.FeeMarketKeeper),
-		evm.NewAppModule(app.EvmKeeper, app.AccountKeeper),
+		guardedEvmModule{evm.NewAppModule(app.EvmKeeper, app.AccountKeeper)},
 		e2ee.NewAppModule(app.E2EEKeeper),
 
 		// Cronos app modules
