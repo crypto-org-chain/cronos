@@ -801,11 +801,8 @@ func New(
 	// Set legacy router for backwards compatibility with gov v1beta1
 	govKeeper.SetLegacyRouter(govRouter)
 
-	app.GovKeeper = *govKeeper.SetHooks(
-		govtypes.NewMultiGovHooks(
-			preinstallGovHooks{getProposal: govKeeper.Proposals.Get},
-		),
-	)
+	// Not wrapped in NewMultiGovHooks: it joins errors, which drops the ABCI error code.
+	app.GovKeeper = *govKeeper.SetHooks(preinstallGovHooks{getProposal: govKeeper.Proposals.Get})
 
 	app.EvmKeeper.SetHooks(cronoskeeper.NewLogProcessEvmHook(
 		evmhandlers.NewSendToAccountHandler(app.BankKeeper, app.CronosKeeper),

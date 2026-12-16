@@ -8,6 +8,8 @@ import (
 	evmtypes "github.com/evmos/ethermint/x/evm/types"
 	"github.com/stretchr/testify/suite"
 
+	errorsmod "cosmossdk.io/errors"
+
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	"github.com/cosmos/cosmos-sdk/x/gov"
@@ -76,6 +78,9 @@ func (s *PreinstallGuardTestSuite) TestRegisterPreinstalls() {
 			_, err := s.app.GovKeeper.SubmitProposal(s.ctx, []sdk.Msg{msg}, "", "title", "summary", gov, false)
 			if tc.expProtected {
 				s.Require().ErrorIs(err, evmtypes.ErrInvalidPreinstall)
+				codespace, code, _ := errorsmod.ABCIInfo(err, false)
+				s.Require().Equal(evmtypes.ErrInvalidPreinstall.Codespace(), codespace)
+				s.Require().Equal(evmtypes.ErrInvalidPreinstall.ABCICode(), code)
 			} else {
 				s.Require().NoError(err)
 			}
