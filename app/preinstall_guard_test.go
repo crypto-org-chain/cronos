@@ -51,33 +51,40 @@ func (s *PreinstallGuardTestSuite) hasCode(target string) bool {
 	return acct != nil && acct.IsContract()
 }
 
+func (s *PreinstallGuardTestSuite) SetupSubTest() {
+	s.SetupTest()
+}
+
 func (s *PreinstallGuardTestSuite) TestRegisterPreinstalls() {
-	protected := unblockableHexAddresses[0]
+	protected := protectedHexAddresses[0]
 	gov := authtypes.NewModuleAddress(govtypes.ModuleName)
 
 	testCases := []struct {
 		name         string
-		malleate     func() sdk.Msg
-		expProtected bool
+		malleate     func() *evmtypes.MsgRegisterPreinstalls
+		expSubmitErr error
+		expExecErr   error
 	}{
-		{"unprotected", func() sdk.Msg { return s.registerMsg(testUnprotectedTarget) }, false},
-		{"protected", func() sdk.Msg { return s.registerMsg(protected) }, true},
-		{"protected, lower case without prefix", func() sdk.Msg {
+		{"unprotected", func() *evmtypes.MsgRegisterPreinstalls { return s.registerMsg(testUnprotectedTarget) }, nil, nil},
+		{
+			"protected", func() *evmtypes.MsgRegisterPreinstalls { return s.registerMsg(protected) },
+			evmtypes.ErrInvalidPreinstall, evmtypes.ErrInvalidPreinstall,
+		},
+		{"protected, lower case without prefix", func() *evmtypes.MsgRegisterPreinstalls {
 			return s.registerMsg(strings.ToLower(strings.TrimPrefix(protected, "0x")))
-		}, true},
-		{"protected after unprotected", func() sdk.Msg {
+		}, evmtypes.ErrInvalidPreinstall, evmtypes.ErrInvalidPreinstall},
+		{"protected after unprotected", func() *evmtypes.MsgRegisterPreinstalls {
 			return s.registerMsg(testUnprotectedTarget, protected)
-		}, true},
+		}, evmtypes.ErrInvalidPreinstall, evmtypes.ErrInvalidPreinstall},
 	}
 
 	for _, tc := range testCases {
 		s.Run(tc.name, func() {
-			s.SetupTest()
 			msg := tc.malleate()
 
 			_, err := s.app.GovKeeper.SubmitProposal(s.ctx, []sdk.Msg{msg}, "", "title", "summary", gov, false)
-			if tc.expProtected {
-				s.Require().ErrorIs(err, evmtypes.ErrInvalidPreinstall)
+			if tc.expSubmitErr != nil {
+				s.Require().ErrorIs(err, tc.expSubmitErr)
 				codespace, code, _ := errorsmod.ABCIInfo(err, false)
 				s.Require().Equal(evmtypes.ErrInvalidPreinstall.Codespace(), codespace)
 				s.Require().Equal(evmtypes.ErrInvalidPreinstall.ABCICode(), code)
@@ -86,8 +93,8 @@ func (s *PreinstallGuardTestSuite) TestRegisterPreinstalls() {
 			}
 
 			_, err = s.app.MsgServiceRouter().Handler(msg)(s.ctx, msg)
-			if tc.expProtected {
-				s.Require().ErrorIs(err, evmtypes.ErrInvalidPreinstall)
+			if tc.expExecErr != nil {
+				s.Require().ErrorIs(err, tc.expExecErr)
 				s.Require().ErrorContains(err, "is protected")
 				s.Require().False(s.hasCode(testUnprotectedTarget))
 			} else {
@@ -99,9 +106,19 @@ func (s *PreinstallGuardTestSuite) TestRegisterPreinstalls() {
 	}
 }
 
+// Genesis and upgrade handlers call AddPreinstalls without going through the msg server.
+func (s *PreinstallGuardTestSuite) TestAddPreinstallsRefusesProtected() {
+	protected := protectedHexAddresses[0]
+	err := s.app.EvmKeeper.AddPreinstalls(s.ctx, s.registerMsg(testUnprotectedTarget, protected).Preinstalls)
+	s.Require().ErrorIs(err, evmtypes.ErrInvalidPreinstall)
+	s.Require().ErrorContains(err, "is protected")
+	s.Require().False(s.hasCode(testUnprotectedTarget))
+	s.Require().False(s.hasCode(protected))
+}
+
 // A proposal stored before the guard was active must still fail when it executes.
 func (s *PreinstallGuardTestSuite) TestInFlightProposalFailsAtExecution() {
-	protected := unblockableHexAddresses[0]
+	protected := protectedHexAddresses[0]
 	proposer := authtypes.NewModuleAddress(govtypes.ModuleName)
 	params, err := s.app.GovKeeper.Params.Get(s.ctx)
 	s.Require().NoError(err)

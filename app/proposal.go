@@ -244,7 +244,7 @@ func (h *ProposalHandler) SetBlockList(blob []byte) error {
 		if err != nil {
 			return fmt.Errorf("invalid bech32 address: %s, err: %w", s, err)
 		}
-		if IsUnblockable(addr) {
+		if IsProtected(addr) {
 			continue
 		}
 		encoded, err := h.addressCodec.BytesToString(addr)

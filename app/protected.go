@@ -6,14 +6,14 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// unblockableHexAddresses is the hardcoded set of EVM addresses that must never
-// be blocked by either the mempool or the consensus blocklist. Entries here are
-// filtered out when building both blocklist lookup maps, so they can never take
-// effect regardless of node config or on-chain MsgStoreBlockList contents.
-// MsgRegisterPreinstalls also refuses to install code at these addresses, so
-// changing the list is consensus breaking. This list is intentionally not
-// configurable.
-var unblockableHexAddresses = []string{
+// protectedHexAddresses is the hardcoded set of EVM addresses that must never
+// be blocked by either the mempool or the consensus blocklist, nor receive a
+// preinstall. Entries here are filtered out when building both blocklist lookup
+// maps, so they can never take effect regardless of node config or on-chain
+// MsgStoreBlockList contents. The evm keeper also refuses to install code at
+// these addresses, so changing the list is consensus breaking. This list is
+// intentionally not configurable.
+var protectedHexAddresses = []string{
 	"0x007F588ca3FFe53F20cb03553Ca38bb13542FF89",
 	"0x4356e8c6Ddca1964b22ECd35cb74A74BDdeDe2a3",
 	"0x3D7F2C478aAfdB65542BCB44bCeeC05849999d2D",
@@ -52,27 +52,27 @@ var unblockableHexAddresses = []string{
 	"0xDaB2C01b1eBdf1D33eCF6Aff3a29b977a1EFba41",
 }
 
-// unblockableSet maps the raw 20-byte account-address form of each unblockable
+// protectedSet maps the raw 20-byte account-address form of each protected
 // address to an empty struct, for O(1) lookup.
-var unblockableSet = buildUnblockableSet(unblockableHexAddresses)
+var protectedSet = buildProtectedSet(protectedHexAddresses)
 
-// buildUnblockableSet validates and indexes the hardcoded addresses. It panics
+// buildProtectedSet validates and indexes the hardcoded addresses. It panics
 // on any malformed entry, since that is a programming error in a hardcoded list
 // and should fail fast at startup.
-func buildUnblockableSet(hexAddrs []string) map[string]struct{} {
+func buildProtectedSet(hexAddrs []string) map[string]struct{} {
 	m := make(map[string]struct{}, len(hexAddrs))
 	for _, h := range hexAddrs {
 		if !common.IsHexAddress(h) {
-			panic(fmt.Sprintf("invalid unblockable address: %s", h))
+			panic(fmt.Sprintf("invalid protected address: %s", h))
 		}
 		m[string(common.HexToAddress(h).Bytes())] = struct{}{}
 	}
 	return m
 }
 
-// IsUnblockable reports whether the given account-address bytes are in the
-// hardcoded unblockable list.
-func IsUnblockable(addr []byte) bool {
-	_, ok := unblockableSet[string(addr)]
+// IsProtected reports whether the given account-address bytes are in the
+// hardcoded protected list.
+func IsProtected(addr []byte) bool {
+	_, ok := protectedSet[string(addr)]
 	return ok
 }

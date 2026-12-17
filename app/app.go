@@ -752,6 +752,7 @@ func New(
 		[]evmkeeper.CustomContractFn{},
 		cast.ToUint64(appOpts.Get(server.FlagQueryGasLimit)),
 	)
+	app.EvmKeeper.SetPreinstallAddressPolicy(preinstallAddressPolicy)
 
 	// Assign now that the EVM keepers exist (handler captured proposalFee above).
 	proposalFee = func(ctx sdk.Context) (*big.Int, string) {
@@ -880,7 +881,7 @@ func New(
 
 		// Ethermint app modules
 		feemarket.NewAppModule(app.FeeMarketKeeper),
-		guardedEvmModule{evm.NewAppModule(app.EvmKeeper, app.AccountKeeper)},
+		evm.NewAppModule(app.EvmKeeper, app.AccountKeeper),
 		e2ee.NewAppModule(app.E2EEKeeper),
 
 		// Cronos app modules
@@ -1154,7 +1155,7 @@ func (app *App) setAnteHandler(txConfig client.TxConfig, anteCache *cache.AnteCa
 		if err != nil {
 			return fmt.Errorf("invalid bech32 address: %s, err: %w", str, err)
 		}
-		if IsUnblockable(addr) {
+		if IsProtected(addr) {
 			continue
 		}
 
