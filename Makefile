@@ -359,6 +359,9 @@ proto-check-breaking:
 
 .PHONY: proto-all proto-gen proto-format proto-lint proto-check-breaking
 
+$(BUILDDIR)/:
+	@mkdir -p $@
+
 vulncheck: $(BUILDDIR)/
 	GOBIN=$(BUILDDIR) go install golang.org/x/vuln/cmd/govulncheck@latest
 	$(BUILDDIR)/govulncheck ./...
