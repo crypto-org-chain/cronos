@@ -230,3 +230,7 @@ class Tee:
         s2 = self.f2.write(s)
         assert s1 == s2
         return s1
+
+    def flush(self):
+        self.f1.flush()
+        self.f2.flush()
