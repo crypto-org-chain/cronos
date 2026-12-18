@@ -4,8 +4,9 @@ name: Dependabot
 # pull-requests and workflows write) in Dependabot secrets and in the main-only
 # dependabot-update-branch environment; "Allow auto-merge" on; required status checks in a main
 # ruleset; "Require approval of the most recent reviewable push" in that ruleset, or a writer's push
-# to an armed PR merges on the App's approval. If a disarm job fails, disable auto-merge and dismiss
-# the App's approval on that PR by hand.
+# to an armed PR merges on the App's approval (check at rollout that update-branch's merge from main
+# does not block an armed PR). If a disarm job fails, disable auto-merge and dismiss the App's
+# approval on that PR by hand.
 # No `reopened`: Dependabot reopening a PR runs on a branch tip it did not push.
 on:
   pull_request:
@@ -131,7 +132,8 @@ jobs:
             access-tokens = github.com=${{ github.token }}
       - name: Update gomod2nix.toml
         run: nix develop -c gomod2nix
-      # A patch can still raise other requirements to its own minimums; those wait for a human.
+      # Holds anything but a patch raise of NAME alone: a stale PR can downgrade it, and a patch can
+      # raise other requirements to its own minimums.
       - name: Check update scope
         id: scope
         env:
