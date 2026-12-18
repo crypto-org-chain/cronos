@@ -5,7 +5,7 @@ set -euo pipefail
 
 # Modules that shape no consensus input: not state machine or EVM code, node config (cobra, pflag
 # and cast read halt and upgrade-skip settings) or init's genesis (mergo, renameio). Any other
-# module can reach consensus, even indirectly (go-ethereum through ibc-go), so it waits for a human.
+# module can reach consensus, even indirectly, so it waits for a human.
 # Each one still compiles into the binary.
 AUTO_MERGE_MODULES=(
   github.com/gorilla/mux
