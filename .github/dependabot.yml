@@ -29,6 +29,10 @@ updates:
   schedule:
     interval: daily
     time: "10:00"
+  # Some patch updates auto-merge (dependabot-update-all.yml), so fresh releases age first;
+  # security updates skip the cooldown.
+  cooldown:
+    default-days: 3
   open-pull-requests-limit: 10
   labels:
   - dependencies
