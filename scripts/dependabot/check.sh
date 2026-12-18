@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks that decide whether a Dependabot PR may merge without human review.
-# Every subcommand exits 0 only when the PR may auto-merge, so any error holds it.
+# Each check exits 0 only when the PR may auto-merge, so any error holds it; staged-files only
+# formats data for go-files.
 set -euo pipefail
 
 # Modules that shape no consensus input: not state machine or EVM code, or node config (cobra,
@@ -40,7 +41,7 @@ staged-files() {
     {key: .[$i + 1], value: (.[$i] | split(" ")[3] | if test("^0+$") then "" else . end)}] | from_entries'
 }
 
-# The new go.mod differs from the old one only in NAME's require line.
+# The new go.mod raises NAME to a later patch of the same minor version and changes nothing else.
 go-mod-scope() {
   local old new
   old=$(go mod edit -json "$2")
@@ -48,8 +49,13 @@ go-mod-scope() {
   # Through stdin, not argv, which caps one argument at 128 KiB.
   printf '%s\n%s\n' "$old" "$new" | jq -es --arg name "$1" '
     def others: del(.Require[]? | select(.Path == $name));
-    (.[0] | others) == (.[1] | others)' > /dev/null || {
-    echo "$3 changes more than $1" >&2
+    def version: [.Require[]? | select(.Path == $name) | .Version] |
+      if length == 1 then .[0] else error("\($name) is not required once") end |
+      capture("^v(?<major>[0-9]+)[.](?<minor>[0-9]+)[.](?<patch>[0-9]+)$") | map_values(tonumber);
+    (.[0] | others) == (.[1] | others) and
+    ((.[0] | version) as $old | (.[1] | version) as $new |
+      $old.major == $new.major and $old.minor == $new.minor and $new.patch > $old.patch)' > /dev/null || {
+    echo "$3 is not a patch bump of $1 alone" >&2
     return 1
   }
 }

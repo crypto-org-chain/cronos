@@ -3,9 +3,9 @@ name: Dependabot
 # contents and pull-requests write that may dismiss reviews); APP_ID and APP_PRIVATE_KEY (contents,
 # pull-requests and workflows write) in Dependabot secrets and in the main-only
 # dependabot-update-branch environment; "Allow auto-merge" on; required status checks in a main
-# ruleset. If a disarm job fails, disable auto-merge and dismiss the App's approval on that PR by hand.
-# A writer's push to an armed PR keeps the App's approval and auto-merge; the ruleset already lets
-# a writer approve a Dependabot PR they pushed to.
+# ruleset; "Require approval of the most recent reviewable push" in that ruleset, or a writer's push
+# to an armed PR merges on the App's approval. If a disarm job fails, disable auto-merge and dismiss
+# the App's approval on that PR by hand.
 # No `reopened`: Dependabot reopening a PR runs on a branch tip it did not push.
 on:
   pull_request:
@@ -24,6 +24,11 @@ concurrency:
 
 env:
   PR_TITLE: ${{ github.event.pull_request.title }}
+
+# The default shell has no pipefail, which would let a failed git or API call pass.
+defaults:
+  run:
+    shell: bash
 
 # Jobs that check out code use base.sha, never the PR, so only scripts already on main run with a key.
 jobs:
@@ -49,9 +54,6 @@ jobs:
       dependency-names: ${{ steps.meta.outputs.dependency-names }}
       updated-dependencies-json: ${{ steps.meta.outputs.updated-dependencies-json }}
       auto-merge: ${{ steps.policy.outputs.auto-merge }}
-    defaults:
-      run:
-        shell: bash
     steps:
       # update-type is the largest across a group's updates.
       - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
@@ -83,10 +85,6 @@ jobs:
       oid: ${{ steps.commit.outputs.oid }}
       files: ${{ steps.commit.outputs.files }}
       in-scope: ${{ steps.scope.outputs.in-scope }}
-    # The default shell has no pipefail, which would let a failed git or API call pass.
-    defaults:
-      run:
-        shell: bash
     steps:
       - name: Generate Token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -208,9 +206,6 @@ jobs:
       !cancelled() &&
       needs.metadata.result != 'skipped' &&
       github.triggering_actor == 'dependabot[bot]'
-    defaults:
-      run:
-        shell: bash
     steps:
       - name: Generate Token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -258,9 +253,6 @@ jobs:
       needs.metadata.outputs.auto-merge == 'true' &&
       needs.update-all.result == 'success' &&
       needs.update-all.outputs.in-scope == 'true'
-    defaults:
-      run:
-        shell: bash
     steps:
       # A separate App from update-all's, so the PR is approved by someone other than the App
       # that pushed to it. Keep its key in Dependabot secrets only, or any writer's PR workflow
