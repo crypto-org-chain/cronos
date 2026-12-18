@@ -752,7 +752,9 @@ func New(
 		[]evmkeeper.CustomContractFn{},
 		cast.ToUint64(appOpts.Get(server.FlagQueryGasLimit)),
 	)
-	app.EvmKeeper.SetPreinstallAddressPolicy(preinstallAddressPolicy)
+	// Shared with the gov hook so submission and execution apply the same policy.
+	preinstallPolicy := evmkeeper.PreinstallAddressPolicy(preinstallAddressPolicy)
+	app.EvmKeeper.SetPreinstallAddressPolicy(preinstallPolicy)
 
 	// Assign now that the EVM keepers exist (handler captured proposalFee above).
 	proposalFee = func(ctx sdk.Context) (*big.Int, string) {
@@ -803,7 +805,7 @@ func New(
 	govKeeper.SetLegacyRouter(govRouter)
 
 	// Not wrapped in NewMultiGovHooks: it joins errors, which drops the ABCI error code.
-	app.GovKeeper = *govKeeper.SetHooks(preinstallGovHooks{getProposal: govKeeper.Proposals.Get})
+	app.GovKeeper = *govKeeper.SetHooks(preinstallGovHooks{getProposal: govKeeper.Proposals.Get, policy: preinstallPolicy})
 
 	app.EvmKeeper.SetHooks(cronoskeeper.NewLogProcessEvmHook(
 		evmhandlers.NewSendToAccountHandler(app.BankKeeper, app.CronosKeeper),

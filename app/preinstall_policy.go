@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ethereum/go-ethereum/common"
+	evmkeeper "github.com/evmos/ethermint/x/evm/keeper"
 	evmtypes "github.com/evmos/ethermint/x/evm/types"
 
 	errorsmod "cosmossdk.io/errors"
@@ -27,6 +28,7 @@ type preinstallGovHooks struct {
 	govtypes.MultiGovHooks
 
 	getProposal func(ctx context.Context, proposalID uint64) (govv1.Proposal, error)
+	policy      evmkeeper.PreinstallAddressPolicy
 }
 
 // AfterProposalSubmission implements govtypes.GovHooks.
@@ -46,7 +48,7 @@ func (h preinstallGovHooks) AfterProposalSubmission(ctx context.Context, proposa
 			continue
 		}
 		for _, p := range m.Preinstalls {
-			if err := preinstallAddressPolicy(sdkCtx, common.HexToAddress(p.Address)); err != nil {
+			if err := h.policy(sdkCtx, common.HexToAddress(p.Address)); err != nil {
 				return err
 			}
 		}

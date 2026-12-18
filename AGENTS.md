@@ -88,7 +88,7 @@ make proto-check-breaking
 custom modules below. Read `app/app.go` to find keeper wiring, store keys, ante handlers, and upgrade
 handler registration. Related app-level files:
 - `app/upgrades.go` — chain upgrade handlers (each network upgrade adds a handler here).
-- `app/forks.go`, `app/unblockable.go`, `app/block_address.go` — block-level address blocking / forks.
+- `app/forks.go`, `app/protected.go`, `app/block_address.go` — block-level address blocking / forks.
 - `app/mempool/` — a custom app-side mempool with lock-free admission (`preverify.go`), gossip, and
   encode/decode caches. Concurrency-sensitive; changes here must pass `make test-race-mempool`.
 

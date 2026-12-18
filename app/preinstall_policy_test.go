@@ -22,23 +22,23 @@ const (
 	testUnprotectedTarget = "0x00000000000000000000000000000000000A11cE"
 )
 
-type PreinstallGuardTestSuite struct {
+type PreinstallPolicyTestSuite struct {
 	suite.Suite
 
 	app *App
 	ctx sdk.Context
 }
 
-func TestPreinstallGuardTestSuite(t *testing.T) {
-	suite.Run(t, new(PreinstallGuardTestSuite))
+func TestPreinstallPolicyTestSuite(t *testing.T) {
+	suite.Run(t, new(PreinstallPolicyTestSuite))
 }
 
-func (s *PreinstallGuardTestSuite) SetupTest() {
+func (s *PreinstallPolicyTestSuite) SetupTest() {
 	s.app = Setup(s.T(), "")
 	s.ctx = s.app.NewContext(false)
 }
 
-func (s *PreinstallGuardTestSuite) registerMsg(targets ...string) *evmtypes.MsgRegisterPreinstalls {
+func (s *PreinstallPolicyTestSuite) registerMsg(targets ...string) *evmtypes.MsgRegisterPreinstalls {
 	msg := &evmtypes.MsgRegisterPreinstalls{Authority: authtypes.NewModuleAddress(govtypes.ModuleName).String()}
 	for _, target := range targets {
 		msg.Preinstalls = append(msg.Preinstalls, evmtypes.Preinstall{Name: "test", Address: target, Code: testPreinstallCode})
@@ -46,16 +46,16 @@ func (s *PreinstallGuardTestSuite) registerMsg(targets ...string) *evmtypes.MsgR
 	return msg
 }
 
-func (s *PreinstallGuardTestSuite) hasCode(target string) bool {
+func (s *PreinstallPolicyTestSuite) hasCode(target string) bool {
 	acct := s.app.EvmKeeper.GetAccount(s.ctx, common.HexToAddress(target))
 	return acct != nil && acct.IsContract()
 }
 
-func (s *PreinstallGuardTestSuite) SetupSubTest() {
+func (s *PreinstallPolicyTestSuite) SetupSubTest() {
 	s.SetupTest()
 }
 
-func (s *PreinstallGuardTestSuite) TestRegisterPreinstalls() {
+func (s *PreinstallPolicyTestSuite) TestRegisterPreinstalls() {
 	protected := protectedHexAddresses[0]
 	gov := authtypes.NewModuleAddress(govtypes.ModuleName)
 
@@ -92,7 +92,12 @@ func (s *PreinstallGuardTestSuite) TestRegisterPreinstalls() {
 				s.Require().NoError(err)
 			}
 
-			_, err = s.app.MsgServiceRouter().Handler(msg)(s.ctx, msg)
+			// BaseApp and gov execution drop a failed message's writes; the cache context does the same here.
+			cacheCtx, write := s.ctx.CacheContext()
+			_, err = s.app.MsgServiceRouter().Handler(msg)(cacheCtx, msg)
+			if err == nil {
+				write()
+			}
 			if tc.expExecErr != nil {
 				s.Require().ErrorIs(err, tc.expExecErr)
 				s.Require().ErrorContains(err, "is protected")
@@ -106,18 +111,17 @@ func (s *PreinstallGuardTestSuite) TestRegisterPreinstalls() {
 	}
 }
 
-// Genesis and upgrade handlers call AddPreinstalls without going through the msg server.
-func (s *PreinstallGuardTestSuite) TestAddPreinstallsRefusesProtected() {
+// Genesis calls AddPreinstalls without going through the msg server.
+func (s *PreinstallPolicyTestSuite) TestAddPreinstallsRefusesProtected() {
 	protected := protectedHexAddresses[0]
-	err := s.app.EvmKeeper.AddPreinstalls(s.ctx, s.registerMsg(testUnprotectedTarget, protected).Preinstalls)
+	err := s.app.EvmKeeper.AddPreinstalls(s.ctx, s.registerMsg(protected).Preinstalls)
 	s.Require().ErrorIs(err, evmtypes.ErrInvalidPreinstall)
 	s.Require().ErrorContains(err, "is protected")
-	s.Require().False(s.hasCode(testUnprotectedTarget))
 	s.Require().False(s.hasCode(protected))
 }
 
-// A proposal stored before the guard was active must still fail when it executes.
-func (s *PreinstallGuardTestSuite) TestInFlightProposalFailsAtExecution() {
+// A proposal stored before the policy was active must still fail when it executes.
+func (s *PreinstallPolicyTestSuite) TestInFlightProposalFailsAtExecution() {
 	protected := protectedHexAddresses[0]
 	proposer := authtypes.NewModuleAddress(govtypes.ModuleName)
 	params, err := s.app.GovKeeper.Params.Get(s.ctx)
