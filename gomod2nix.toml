@@ -374,8 +374,8 @@ schema = 3
     hash = "sha256-D8eJYTXoFEWHA5epS+x/3Bh7nv9yJew8tYh1rzG2QsM="
     replaced = "github.com/crypto-org-chain/go-ethereum"
   [mod."github.com/evmos/ethermint"]
-    version = "v0.24.1-0.20261209183043-45a3e9c04e10"
-    hash = "sha256-uLWu9V9JLu/VeO8lrdNbneaSntgIzTvX2NYzuIxIRWg="
+    version = "v0.24.1-0.20261218064404-f6c551c83911"
+    hash = "sha256-PzTVj7xVrx9xlGnT9jdnfNGc1BKe4izWEdFrFwNt1nQ="
     replaced = "github.com/crypto-org-chain/ethermint"
   [mod."github.com/fatih/color"]
     version = "v1.18.0"

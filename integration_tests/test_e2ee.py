@@ -264,7 +264,7 @@ def test_block_list_contract(cronos):
 
 
 def test_block_list_unblockable(cronos):
-    """Addresses in the hardcoded unblockable list (app/unblockable.go) are
+    """Addresses in the hardcoded protected list (app/protected.go) are
     filtered out of any submitted blocklist, so they can never be blocked."""
     gen_validator_identity(cronos)
     cli = cronos.cosmos_cli()
