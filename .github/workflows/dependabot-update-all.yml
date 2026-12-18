@@ -31,7 +31,8 @@ jobs:
   # the PR's own workflow file, so on a GitHub Actions bump the bumped pins would hold the keys.
   # The actor checks skip runs started by people and by update-all's own commit: only
   # Dependabot-triggered runs receive the Dependabot secrets. Jobs holding a key repeat the
-  # triggering_actor check, since re-running a failed job keeps metadata's result.
+  # triggering_actor check, since re-running a failed job keeps metadata's result; to retry, have
+  # Dependabot push again (@dependabot recreate).
   metadata:
     runs-on: ubuntu-latest
     if: >
