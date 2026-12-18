@@ -394,7 +394,7 @@ replace (
 	// release/v1.17
 	github.com/ethereum/go-ethereum => github.com/crypto-org-chain/go-ethereum v1.10.20-0.20261029080720-43022f1730ed
 
-	// feat/preinstall-address-policy
+	// develop
 	github.com/evmos/ethermint => github.com/crypto-org-chain/ethermint v0.24.1-0.20261218064404-f6c551c83911
 
 	github.com/syndtr/goleveldb => github.com/syndtr/goleveldb v1.0.1-0.20210819022825-2ae1ddf74ef7
