@@ -1,14 +1,10 @@
 version: 2
-# Patch updates auto-merge without human review (dependabot-update-all.yml), so every ecosystem
-# lets fresh releases age before a version update; security updates skip the cooldown.
 updates:
 - package-ecosystem: github-actions
   directory: "/"
   schedule:
     interval: daily
     time: "10:00"
-  cooldown:
-    default-days: 3
   open-pull-requests-limit: 5
   labels:
   - dependencies
@@ -21,8 +17,6 @@ updates:
   schedule:
     interval: daily
     time: "10:00"
-  cooldown:
-    default-days: 3
   open-pull-requests-limit: 5
   labels:
   - dependencies
@@ -35,6 +29,8 @@ updates:
   schedule:
     interval: daily
     time: "10:00"
+  # Some patch updates auto-merge (dependabot-update-all.yml), so fresh releases age first;
+  # security updates skip the cooldown.
   cooldown:
     default-days: 3
   open-pull-requests-limit: 10

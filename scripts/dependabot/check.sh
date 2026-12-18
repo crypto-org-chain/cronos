@@ -3,10 +3,9 @@
 # Every subcommand exits 0 only when the PR may auto-merge, so any error holds it.
 set -euo pipefail
 
-# Modules that shape no consensus input: not state machine or EVM code, node config (cobra, pflag
-# and cast read halt and upgrade-skip settings) or init's genesis (mergo, renameio). Any other
-# module can reach consensus, even indirectly, so it waits for a human.
-# Each one still compiles into the binary.
+# Modules that shape no consensus input: not state machine or EVM code, or node config (cobra,
+# pflag and cast read halt and upgrade-skip settings). Any other module can reach consensus, even
+# indirectly, so it waits for a human. Each one still compiles into the binary.
 AUTO_MERGE_MODULES=(
   github.com/gorilla/mux
   github.com/grpc-ecosystem/grpc-gateway

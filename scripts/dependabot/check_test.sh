@@ -44,7 +44,7 @@ built='{"go.mod":"aaa","go.sum":"bbb","gone.txt":""}'
 expect "module: allowed module auto-merges" pass "" module github.com/gorilla/mux
 expect "module: node config parser needs review" hold "" module github.com/spf13/cast
 expect "module: node flag parser needs review" hold "" module github.com/spf13/cobra
-expect "module: genesis writer needs review" hold "" module github.com/imdario/mergo
+expect "module: tx validation needs review" hold "" module filippo.io/age
 expect "module: cosmos sdk module needs review" hold "" module cosmossdk.io/math
 expect "module: evm module needs review" hold "" module github.com/ethereum/go-ethereum
 expect "module: metrics module in keepers needs review" hold "" module github.com/hashicorp/go-metrics
@@ -57,7 +57,7 @@ git init -q "$repo"
 printf 'a\n' > "$repo/keep"
 printf 'b\n' > "$repo/gone"
 git -C "$repo" add .
-git -C "$repo" -c user.name=t -c user.email=t@t commit -qm base
+git -C "$repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm base
 printf 'c\n' > "$repo/keep"
 printf 'd\n' > "$repo/with space"
 rm "$repo/gone"
