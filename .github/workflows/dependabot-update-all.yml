@@ -1,153 +1,120 @@
-name: Dependabot Update All Go Modules
-on: pull_request_target
+name: Dependabot
+# Setup: APP_ID and APP_PRIVATE_KEY (an App with contents write) as Dependabot secrets.
+# No `reopened`: Dependabot reopening a PR runs on a branch tip it did not push.
+on:
+  pull_request:
+    types: [opened, synchronize]
 
+# Writes use the GitHub App token below, so GITHUB_TOKEN stays read-only.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
-env:
-  PR_TITLE: ${{ github.event.pull_request.title }}
+# The default shell has no pipefail, which would let a failed git or API call pass.
+defaults:
+  run:
+    shell: bash
 
 jobs:
+  # Go branches only: a pull_request run uses the PR's own workflow file, so a bumped action pin would hold the key.
+  # Only Dependabot-triggered runs get Dependabot secrets; retry with @dependabot recreate, not a re-run.
   update-all:
     runs-on: ubuntu-latest
-    # Runs PR-head scripts with a write token: only for Dependabot-authored, same-repo branches.
     if: >
+      github.actor == 'dependabot[bot]' &&
+      github.triggering_actor == 'dependabot[bot]' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main' &&
       startsWith(github.event.pull_request.head.ref, 'dependabot/go_modules/')
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: meta
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.event.pull_request.head.ref }}
-      - uses: actions/setup-go@v7
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.12"
           check-latest: true
+          # A cache saved by another run on this PR could feed the go.sum the App commits.
+          cache: false
       - name: Update ethermint to latest develop
         run: ./scripts/go-update-ethermint.sh
-      - name: Extract updated dependency
-        id: deps
+      # From Dependabot's signed commit message: a writer can edit the PR title.
+      - name: Update Go modules
+        env:
+          DEPENDENCIES_JSON: ${{ steps.meta.outputs.updated-dependencies-json }}
         run: |
-          set -euo pipefail
-          # Parse Dependabot PR titles of the form:
-          #   build(deps): bump <module-path> from <x> to <y>
-          # Grouped PR titles (e.g. "bump the gomod-minor-patch group across 1 directory")
-          # do not match and are handled by falling through to a tidy-only run.
-          dep_name=$(grep -oE 'github.com/[^ ]+' <<<"$PR_TITLE" | head -1 || true)
-          dep_version=$(grep -oE 'to v?([0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?)' <<<"$PR_TITLE" | awk '{print $2}' || true)
-
-          if [[ -z "$dep_name" || -z "$dep_version" ]]; then
-            echo "Grouped or unparseable PR title; skipping single-dep update."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            {
-              echo "name=$dep_name"
-              echo "version=${dep_version#v}"
-              echo "skip=false"
-            } >> "$GITHUB_OUTPUT"
-          fi
-      - name: Update all Go modules
-        if: steps.deps.outputs.skip != 'true'
-        run: ./scripts/go-update-dep-all.sh ${{ format('{0}@v{1}', steps.deps.outputs.name, steps.deps.outputs.version) }}
-      - name: Tidy all Go modules
-        run: ./scripts/go-mod-tidy-all.sh
+          mods=$(jq -r '.[] | "\(.dependencyName)@v\(.newVersion | ltrimstr("v"))"' <<< "$DEPENDENCIES_JSON")
+          [ -n "$mods" ] || { echo "no updated dependencies" >&2; exit 1; }
+          while IFS= read -r mod; do
+            if ! [[ "$mod" =~ ^[A-Za-z0-9][A-Za-z0-9./_~-]*@v[0-9A-Za-z.+-]+$ ]]; then
+              echo "unexpected dependency '$mod'" >&2
+              exit 1
+            fi
+          done <<< "$mods"
+          mapfile -t mods <<< "$mods"
+          go get "${mods[@]}"
+          ./scripts/go-mod-tidy-all.sh
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-25.11
           extra_nix_config: |
-            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+            access-tokens = github.com=${{ github.token }}
       - name: Update gomod2nix.toml
         run: nix develop -c gomod2nix
-      - name: Commit changes
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          REPOSITORY_NAME_WITH_OWNER: ${{ github.event.pull_request.head.repo.full_name }}
+      - name: Generate Token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { execFileSync } = require('node:child_process');
-            const fs = require('node:fs');
-            const MAX_GITHUB_BLOB_SIZE = 40 * 1024 * 1024;
-
-            const git = (args) => {
-              try {
-                return execFileSync('git', args, { encoding: 'utf8' });
-              } catch (error) {
-                throw new Error(`git ${args.join(' ')} failed: ${error.message}`);
-              }
-            };
-
-            const lines = (args) =>
-              git(args)
-                .trim()
-                .split('\n')
-                .filter(Boolean);
-
-            const additions = [...new Set([
-              ...lines(['diff', '--name-only', '--diff-filter=ACMRTUX', 'HEAD']),
-              ...lines(['ls-files', '--others', '--exclude-standard']),
-            ])]
-              .sort()
-              .map((path) => {
-                try {
-                  const contents = fs.readFileSync(path);
-                  if (contents.length > MAX_GITHUB_BLOB_SIZE) {
-                    throw new Error(
-                      `${path} is ${contents.length} bytes, which exceeds GitHub's 40 MiB blob limit for API-created commits`,
-                    );
-                  }
-                  return {
-                    path,
-                    contents: contents.toString('base64'),
-                  };
-                } catch (error) {
-                  throw new Error(`Failed to read ${path}: ${error.message}`);
-                }
-              });
-
-            const deletions = lines(['diff', '--name-only', '--diff-filter=D', 'HEAD'])
-              .sort()
-              .map((path) => ({ path }));
-
-            if (!additions.length && !deletions.length) {
-              core.info('No changes to commit.');
-              return;
-            }
-
-            const input = {
-              branch: {
-                repositoryNameWithOwner: process.env.REPOSITORY_NAME_WITH_OWNER,
-                branchName: process.env.BRANCH_NAME,
-              },
-              message: {
-                headline: `${process.env.PR_TITLE} for all modules`,
-              },
-              expectedHeadOid: lines(['rev-parse', 'HEAD'])[0],
-              fileChanges: {},
-            };
-
-            if (additions.length) {
-              input.fileChanges.additions = additions;
-            }
-            if (deletions.length) {
-              input.fileChanges.deletions = deletions;
-            }
-
-            const result = await github.graphql(
-              `mutation ($input: CreateCommitOnBranchInput!) {
-                createCommitOnBranch(input: $input) {
-                  commit {
-                    oid
-                    url
-                  }
-                }
-              }`,
-              { input },
-            );
-
-            core.info(`Created commit ${result.createCommitOnBranch.commit.oid}`);
-            core.info(result.createCommitOnBranch.commit.url);
+          app-id: "${{ secrets.APP_ID }}"
+          private-key: "${{ secrets.APP_PRIVATE_KEY }}"
+          permission-contents: write
+      # An API commit is signed by GitHub, as main's rules require; it fails if anyone pushed after Dependabot.
+      - name: Commit changes
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git add -A
+          git fetch --no-tags --depth=1 origin "$HEAD_SHA"
+          tmp=$(mktemp -d)
+          : > "$tmp/additions.jsonl"
+          : > "$tmp/deletions.jsonl"
+          # Of the files changed here, only those whose content differs from the PR head.
+          git diff --cached --name-only -z --no-renames |
+            xargs -0 -r git diff --cached --name-status -z --no-renames "$HEAD_SHA" -- |
+            while IFS= read -r -d '' status && IFS= read -r -d '' f; do
+              if [ "$status" = D ]; then
+                jq -nc --arg path "$f" '{path: $path}' >> "$tmp/deletions.jsonl"
+                continue
+              fi
+              base64 < "$f" | tr -d '\n' > "$tmp/content"
+              jq -nc --arg path "$f" --rawfile contents "$tmp/content" '{path: $path, contents: $contents}' >> "$tmp/additions.jsonl"
+            done
+          if [ ! -s "$tmp/additions.jsonl" ] && [ ! -s "$tmp/deletions.jsonl" ]; then
+            echo "PR head already matches the update"
+            exit 0
+          fi
+          jq -n \
+            --arg repo "$GITHUB_REPOSITORY" \
+            --arg branch "$GITHUB_HEAD_REF" \
+            --arg head "$HEAD_SHA" \
+            --arg msg "$PR_TITLE, tidy and gomod2nix" \
+            --slurpfile additions "$tmp/additions.jsonl" \
+            --slurpfile deletions "$tmp/deletions.jsonl" \
+            '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid url } } }",
+              variables: { input: {
+                branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+                expectedHeadOid: $head,
+                message: { headline: $msg },
+                fileChanges: { additions: $additions, deletions: $deletions }
+              } }
+            }' > "$tmp/request.json"
+          gh api graphql --input "$tmp/request.json" --jq '.data.createCommitOnBranch.commit.url'
