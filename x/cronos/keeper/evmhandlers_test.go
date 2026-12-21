@@ -31,7 +31,7 @@ func (suite *KeeperTestSuite) TestSendToAccountHandler() {
 		error     error
 	}{
 		{
-			"nil data, expect success",
+			"nil data, expect decode error",
 			func() {
 				topics = []common.Hash{
 					evmhandlers.SendToAccountEvent.ID,
@@ -39,7 +39,7 @@ func (suite *KeeperTestSuite) TestSendToAccountHandler() {
 				data = nil
 			},
 			func() {},
-			nil,
+			fmt.Errorf("failed to decode __CronosSendToAccount log: abi: attempting to unmarshal an empty string while arguments are expected"),
 		},
 		{
 			"not enough balance, expect fail",
@@ -192,6 +192,17 @@ func (suite *KeeperTestSuite) TestSendToIbcHandler() {
 			func() {},
 			nil,
 		},
+		{
+			"nil data, expect decode error",
+			func() {
+				topics = []common.Hash{
+					evmhandlers.SendToIbcEvent.ID,
+				}
+				data = nil
+			},
+			func() {},
+			fmt.Errorf("failed to decode __CronosSendToIbc log: abi: attempting to unmarshal an empty string while arguments are expected"),
+		},
 	}
 
 	for _, tc := range testCases {
@@ -314,6 +325,36 @@ func (suite *KeeperTestSuite) TestSendToIbcV2Handler() {
 			},
 			func() {},
 			nil,
+		},
+		{
+			"nil data, expect decode error",
+			func() {
+				topics = []common.Hash{
+					evmhandlers.SendToIbcEvent.ID,
+					common.BytesToHash(sender.Bytes()),
+					common.BytesToHash(big.NewInt(0).Bytes()),
+				}
+				data = nil
+			},
+			func() {},
+			fmt.Errorf("failed to decode __CronosSendToIbc V2 log: abi: attempting to unmarshal an empty string while arguments are expected"),
+		},
+		{
+			"wrong topic count, expect fail",
+			func() {
+				topics = []common.Hash{
+					evmhandlers.SendToIbcEvent.ID,
+					common.BytesToHash(sender.Bytes()),
+				}
+				input, _ := evmhandlers.SendToIbcEventV2.Inputs.NonIndexed().Pack(
+					recipient,
+					big.NewInt(100),
+					[]byte{},
+				)
+				data = input
+			},
+			func() {},
+			fmt.Errorf("expected 3 indexed topics for __CronosSendToIbc V2, got 2"),
 		},
 	}
 
@@ -469,6 +510,22 @@ func (suite *KeeperTestSuite) TestSendCroToIbcHandler() {
 				suite.Require().Equal(croCoin, croBalance)
 			},
 			nil,
+		},
+		{
+			"nil data, expect decode error",
+			func() {
+				params := suite.app.CronosKeeper.GetParams(suite.ctx)
+				params.CroBridgeContractAddresses = []string{contract.Hex()}
+				err := suite.app.CronosKeeper.SetParams(suite.ctx, params)
+				suite.Require().NoError(err)
+
+				topics = []common.Hash{
+					evmhandlers.SendCroToIbcEvent.ID,
+				}
+				data = nil
+			},
+			func() {},
+			fmt.Errorf("failed to decode __CronosSendCroToIbc log: abi: attempting to unmarshal an empty string while arguments are expected"),
 		},
 	}
 

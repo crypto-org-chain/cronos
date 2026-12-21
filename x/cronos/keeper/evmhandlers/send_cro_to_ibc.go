@@ -20,7 +20,7 @@ var _ types.EvmLogHandler = SendCroToIbcHandler{}
 const SendCroToIbcEventName = "__CronosSendCroToIbc"
 
 // SendCroToIbcEvent represent the signature of
-// `event __CronosSendCroToIbc(string recipient, uint256 amount)`
+// `event __CronosSendCroToIbc(address sender, string recipient, uint256 amount)`
 var SendCroToIbcEvent abi.Event
 
 func init() {
