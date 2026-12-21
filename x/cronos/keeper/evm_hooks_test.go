@@ -30,7 +30,7 @@ func (suite *KeeperTestSuite) TestEvmHooks() {
 		malleate func()
 	}{
 		{
-			"invalid log data, but still success",
+			"invalid log data, expect error",
 			func() {
 				logs := []*ethtypes.Log{
 					{
@@ -42,7 +42,7 @@ func (suite *KeeperTestSuite) TestEvmHooks() {
 					Logs: logs,
 				}
 				err := suite.app.EvmKeeper.PostTxProcessing(suite.ctx, nil, receipt)
-				suite.Require().NoError(err)
+				suite.Require().Error(err)
 			},
 		},
 		{
