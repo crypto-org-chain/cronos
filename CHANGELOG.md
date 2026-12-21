@@ -5,6 +5,7 @@
 ### State Machine Breaking
 
 * [#2263](https://github.com/crypto-org-chain/cronos/pull/2263) feat!: upgrade to cosmos-sdk v0.55 and add the v1.9 upgrade handler.
+* [#2271](https://github.com/crypto-org-chain/cronos/pull/2271) fix(evm): return errors on EVM log decode failures
 
 ### Client Breaking
 
