@@ -29,10 +29,10 @@ updates:
   schedule:
     interval: daily
     time: "10:00"
-  # Some patch updates auto-merge (dependabot-update-all.yml), so fresh releases age first;
-  # security updates skip the cooldown.
+  # Some patch updates auto-merge (dependabot-update-all.yml), so fresh releases age a week first:
+  # a malicious module release reaches advisory databases only once reported. Security updates skip it.
   cooldown:
-    default-days: 3
+    default-days: 7
   open-pull-requests-limit: 10
   labels:
   - dependencies

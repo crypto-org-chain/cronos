@@ -6,7 +6,8 @@ name: Dependabot
 # ruleset; "Require approval of the most recent reviewable push" in that ruleset, or a writer's push
 # to an armed PR merges on the App's approval (check at rollout that update-branch's merge from main
 # does not block an armed PR). If a disarm job fails, disable auto-merge and dismiss the App's
-# approval on that PR by hand.
+# approval on that PR by hand. Updates also wait for the checks in scripts/dependabot/check.sh
+# SCAN_CHECKS, so renaming one or removing the Socket app holds every update.
 # No `reopened`: Dependabot reopening a PR runs on a branch tip it did not push.
 on:
   pull_request:
@@ -255,7 +256,39 @@ jobs:
       needs.metadata.outputs.auto-merge == 'true' &&
       needs.update-all.result == 'success' &&
       needs.update-all.outputs.in-scope == 'true'
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      # Runs before the approving token is minted, so a release the scans flag never gets an approval.
+      - name: Wait for dependency scans
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ needs.update-all.outputs.oid }}
+        run: |
+          for _ in $(seq 60); do
+            status=0
+            gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100" |
+              scripts/dependabot/check.sh scans || status=$?
+            [ "$status" = 75 ] || exit "$status"
+            sleep 30
+            # A later push means this head can no longer be approved. The head may still show the
+            # event's commit for a while after update-all's commit, so that one is not a move.
+            head=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid || true)
+            if [ -n "$head" ] && [ "$head" != "$HEAD_SHA" ] && [ "$head" != "$EVENT_SHA" ]; then
+              echo "PR head moved to $head" >&2
+              exit 1
+            fi
+          done
+          echo "scans still pending after 30 minutes" >&2
+          exit 1
       # A separate App from update-all's, so the PR is approved by someone other than the App
       # that pushed to it. Keep its key in Dependabot secrets only, or any writer's PR workflow
       # could approve itself.
@@ -267,10 +300,6 @@ jobs:
           private-key: "${{ secrets.APPROVER_APP_PRIVATE_KEY }}"
           permission-contents: write
           permission-pull-requests: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          persist-credentials: false
       # Commit authors can be forged through the API, so this checks the PR's content, not its
       # commits. GitHub merges once the required checks pass. An App token, not GITHUB_TOKEN, so
       # the merge triggers the push workflows on main. dependabot-update-branch.yml keeps PRs

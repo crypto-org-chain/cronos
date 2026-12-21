@@ -13,6 +13,12 @@ AUTO_MERGE_MODULES=(
   github.com/stretchr/testify
 )
 
+# Checks that must pass on the PR head before an update is approved, as APP_SLUG/CHECK_NAME.
+SCAN_CHECKS=(
+  "github-actions/dependency-review"
+  "socket-security/Socket Security: Pull Request Alerts"
+)
+
 usage() {
   cat >&2 <<'EOF'
 usage: check.sh module NAME
@@ -20,6 +26,7 @@ usage: check.sh module NAME
        check.sh go-mod-scope NAME OLD_GO_MOD NEW_GO_MOD
        check.sh go-files EXPECTED_JSON < COMPARE_JSON
        check.sh required-checks < BRANCH_CHECKS_JSON
+       check.sh scans < CHECK_RUNS_PAGES
 EOF
   exit 2
 }
@@ -85,12 +92,32 @@ required-checks() {
   }
 }
 
+# Every SCAN_CHECKS check in the check-runs pages (stdin) succeeded. Exits 75 (EX_TEMPFAIL), meaning
+# retry later, while any is missing or running and none has failed.
+scans() {
+  local result
+  result=$(jq -rs 'if length == 0 then error("no check-runs pages") else . end |
+    [.[].check_runs[]] as $runs | $ARGS.positional[] |
+    index("/") as $i | .[:$i] as $app | .[$i + 1:] as $name |
+    [$runs[] | select(.app.slug == $app and .name == $name)] as $got |
+    if any($got[]; .status == "completed" and .conclusion != "success") then "failed: \($name)"
+    elif ($got | length) == 0 or any($got[]; .status != "completed") then "pending: \($name)"
+    else empty end' --args "${SCAN_CHECKS[@]}")
+  [ -z "$result" ] && return
+  echo "$result" >&2
+  if grep -q '^failed' <<< "$result"; then
+    return 1
+  fi
+  return 75
+}
+
 case "${1:-}" in
   module) [ $# = 2 ] || usage ;;
   staged-files) [ $# = 1 ] || usage ;;
   go-mod-scope) [ $# = 4 ] || usage ;;
   go-files) [ $# = 2 ] || usage ;;
   required-checks) [ $# = 1 ] || usage ;;
+  scans) [ $# = 1 ] || usage ;;
   *) usage ;;
 esac
 "$@"
