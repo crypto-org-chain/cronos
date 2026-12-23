@@ -132,7 +132,7 @@ selected by the `NETWORK` build tag.
 Most of Cronos's attack surface is **not in this repo** — it lives in a handful of large upstream
 dependencies, and for the most important ones Cronos runs **`crypto-org-chain` forks pinned via
 `replace` directives in `go.mod`, not the upstream versions**. When reviewing code, auditing behavior,
-or scanning for vulnerabilities, you MUST read the forked source (the `replace` target), not the
+or scanning for vulnerabilities, read the forked source (the `replace` target), not the
 upstream project on GitHub — the fork can and does differ. Resolve the actual code with
 `go list -m -f '{{.Dir}}' <module>` (there is no `vendor/` directory).
 
