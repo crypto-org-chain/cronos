@@ -134,7 +134,8 @@ dependencies, and for the most important ones Cronos runs **`crypto-org-chain` f
 `replace` directives in `go.mod`, not the upstream versions**. When reviewing code, auditing behavior,
 or scanning for vulnerabilities, read the forked source (the `replace` target), not the
 upstream project on GitHub — the fork can and does differ. Resolve the actual code with
-`go list -m -f '{{.Dir}}' <module>` (there is no `vendor/` directory).
+`go mod download <module>`, then `go list -m -f '{{.Dir}}' <module>`, which prints nothing if the module
+isn't downloaded (there is no `vendor/` directory).
 
 | Concern | Module (import path) | Actual source after `replace` | Fork branch |
 |---|---|---|---|
