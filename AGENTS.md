@@ -143,7 +143,7 @@ upstream project on GitHub — the fork can and does differ. Resolve the actual 
 | Consensus / networking / mempool | `github.com/cometbft/cometbft` | **`github.com/crypto-org-chain/cometbft`** (fork) | `v0.40.x` |
 | IAVL tree (non-memiavl stores) | `github.com/cosmos/iavl` | **`github.com/crypto-org-chain/iavl`** (fork) | `release/v1.2.x` |
 | Custom store: memiavl, versiondb, store | `github.com/crypto-org-chain/cronos-store/{memiavl,versiondb,store}` | **`crypto-org-chain/cronos-store`** (fork target pins) | `master` |
-| EVM crypto / core types | `github.com/ethereum/go-ethereum` | **`github.com/crypto-org-chain/go-ethereum`** (fork) | `release/v1.17` |
+| EVM crypto / core types | `github.com/ethereum/go-ethereum` | **`github.com/crypto-org-chain/go-ethereum`** (fork) | `release/1.17` |
 | IBC | `github.com/cosmos/ibc-go/v11` | upstream | — |
 
 `x/params` is removed; ethermint's `types/legacyparams` keeps `ParameterChangeProposal` decode-only for
