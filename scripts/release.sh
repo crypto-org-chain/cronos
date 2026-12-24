@@ -52,9 +52,20 @@ if [[ "${SKIP_TESTNET:-}" == "1" ]]; then
     networks=("")
 fi
 
+# RELEASE_TARGETS restricts which targets are built; all of them by default.
+built=0
 for network in "${networks[@]}"; do
     for t in $hosts; do
         IFS=',' read name host <<< "${t}"
+        if [[ -n "${RELEASE_TARGETS:-}" && " $RELEASE_TARGETS " != *" $name "* ]]; then
+            continue
+        fi
         build "$network" "$host" "$name"
+        built=$((built + 1))
     done
 done
+
+if [[ "$built" -eq 0 ]]; then
+    echo "no target of $build_platform matches RELEASE_TARGETS=$RELEASE_TARGETS"
+    exit 1
+fi

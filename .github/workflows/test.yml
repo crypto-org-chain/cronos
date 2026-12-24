@@ -23,21 +23,29 @@ jobs:
     env:
       TESTS_TO_RUN: ${{ matrix.tests }}
     steps:
-      - name: Create more disk space
-        run: sudo rm -rf /usr/share/dotnet && sudo rm -rf /opt/ghc && sudo rm -rf "/usr/local/share/boost" && sudo rm -rf "$AGENT_TOOLSDIRECTORY"
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: changed-files
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
+          # Unlike the local diff, the API also lists submodule bumps.
+          use_rest_api: ${{ github.event_name == 'pull_request' }}
+          output_renamed_files_as_deleted_and_added: true
           files: |
-            docs
+            docs/**
             *.md
             **/*.md
+            .github/**
+            !.github/workflows/test.yml
+            .claude/**
+            .gemini/**
+            .aider.conf.yml
+            .codecov.yml
+            .mergify.yml
       - id: changed-upgrade-files
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
-        if: matrix.tests == 'upgrade' && github.event_name == 'pull_request' && steps.changed-files.outputs.only_changed == 'false'
+        if: matrix.tests == 'upgrade' && github.event_name == 'pull_request' && steps.changed-files.outputs.only_modified == 'false'
         with:
           files: |
             app/**
@@ -74,18 +82,22 @@ jobs:
             integration_tests/configs/ibc_upgrade.jsonnet
             integration_tests/configs/upgrade-test-package.nix
       - id: skip-upgrade
-        if: matrix.tests == 'upgrade' && github.event_name == 'pull_request' && steps.changed-upgrade-files.outputs.any_changed == 'false'
+        if: matrix.tests == 'upgrade' && github.event_name == 'pull_request' && steps.changed-upgrade-files.outputs.any_modified == 'false'
         run: echo "skip=true" >> $GITHUB_OUTPUT
+      - name: Create more disk space
+        if: steps.changed-files.outputs.only_modified == 'false' && steps.skip-upgrade.outputs.skip != 'true'
+        # Takes about a minute and the space is only needed later, so don't wait for it.
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" > /dev/null 2>&1 &
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-25.11
           extra_nix_config: |
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-        if: steps.changed-files.outputs.only_changed == 'false' && steps.skip-upgrade.outputs.skip != 'true'
+        if: steps.changed-files.outputs.only_modified == 'false' && steps.skip-upgrade.outputs.skip != 'true'
       - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v9
-        if: steps.changed-files.outputs.only_changed == 'false' && steps.skip-upgrade.outputs.skip != 'true'
+        if: steps.changed-files.outputs.only_modified == 'false' && steps.skip-upgrade.outputs.skip != 'true'
       - uses: actions/cache@v6
-        if: steps.changed-files.outputs.only_changed == 'false' && steps.skip-upgrade.outputs.skip != 'true'
+        if: steps.changed-files.outputs.only_modified == 'false' && steps.skip-upgrade.outputs.skip != 'true'
         with:
           path: |
             ~/go/pkg/mod
@@ -94,7 +106,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go-integration-
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
-        if: steps.changed-files.outputs.only_changed == 'false' && steps.skip-upgrade.outputs.skip != 'true'
+        if: steps.changed-files.outputs.only_modified == 'false' && steps.skip-upgrade.outputs.skip != 'true'
         with:
           name: cronos
           extraPullNames: dapp
@@ -102,10 +114,10 @@ jobs:
           signingKey: "${{ secrets.CACHIX_SIGNING_KEY }}"
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
       - name: 'build and cache upgrade test packages'
-        if: steps.changed-files.outputs.only_changed == 'false' && matrix.tests == 'upgrade' && steps.skip-upgrade.outputs.skip != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+        if: steps.changed-files.outputs.only_modified == 'false' && matrix.tests == 'upgrade' && steps.skip-upgrade.outputs.skip != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
         run: cachix watch-exec cronos -- nix-build integration_tests/configs/upgrade-test-package.nix
       - name: Run integration tests
-        if: steps.changed-files.outputs.only_changed == 'false' && steps.skip-upgrade.outputs.skip != 'true'
+        if: steps.changed-files.outputs.only_modified == 'false' && steps.skip-upgrade.outputs.skip != 'true'
         run: make run-integration-tests
       - name: 'Tar debug files'
         if: failure()
@@ -117,12 +129,12 @@ jobs:
           path: debug_files.tar.gz
           if-no-files-found: ignore
       - name: Convert coverage data
-        if: steps.changed-files.outputs.only_changed == 'false' && steps.skip-upgrade.outputs.skip != 'true'
+        if: steps.changed-files.outputs.only_modified == 'false' && steps.skip-upgrade.outputs.skip != 'true'
         run: |
           nix profile install ./nix#go_1_26
           go tool covdata textfmt -i=coverage -o profile.txt
       - name: Upload coverage report
-        if: steps.changed-files.outputs.only_changed == 'false' && steps.skip-upgrade.outputs.skip != 'true'
+        if: steps.changed-files.outputs.only_modified == 'false' && steps.skip-upgrade.outputs.skip != 'true'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -143,18 +155,28 @@ jobs:
       - id: changed-files
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
+          # Unlike the local diff, the API also lists submodule bumps.
+          use_rest_api: ${{ github.event_name == 'pull_request' }}
+          output_renamed_files_as_deleted_and_added: true
           files: |
-            docs
+            docs/**
             *.md
             **/*.md
+            .github/**
+            !.github/workflows/test.yml
+            .claude/**
+            .gemini/**
+            .aider.conf.yml
+            .codecov.yml
+            .mergify.yml
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-25.11
           extra_nix_config: |
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-        if: steps.changed-files.outputs.only_changed == 'false'
+        if: steps.changed-files.outputs.only_modified == 'false'
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
-        if: steps.changed-files.outputs.only_changed == 'false'
+        if: steps.changed-files.outputs.only_modified == 'false'
         with:
           name: cronos
           extraPullNames: dapp
@@ -163,7 +185,7 @@ jobs:
           signingKey: "${{ secrets.CACHIX_SIGNING_KEY }}"
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
       - name: 'instantiate integration test env'
-        if: steps.changed-files.outputs.only_changed == 'false'
+        if: steps.changed-files.outputs.only_modified == 'false'
         run: nix-store -r $(nix-instantiate integration_tests/shell.nix)
 
   testground-test:
