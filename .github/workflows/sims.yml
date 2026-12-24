@@ -15,8 +15,15 @@ on:
   issue_comment:
     types: [created, edited]
 
+# issue_comment runs have the default branch as github.ref, so grouping them by ref
+# would let any PR comment cancel the simulations on main.
+# The actor keeps an outsider's /runsim from cancelling a team member's run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: >-
+    ${{ github.workflow }}-${{
+      github.event_name != 'issue_comment' && github.ref
+      || startsWith(github.event.comment.body, '/runsim') && format('runsim-{0}-{1}', github.event.issue.number, github.actor)
+      || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -63,9 +70,22 @@ jobs:
       pull-requests: write
     if: needs.member.outputs.valid == 'true'
     outputs:
-      repo_name: ${{ steps.pr_data.outputs.repo_name }}
       ref: ${{ steps.pr_data.outputs.ref }}
     steps:
+      - name: Get commit to simulate
+        id: pr_data
+        if: github.event_name == 'issue_comment'
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          # The commit must be named in the comment: resolving the PR branch here would
+          # run whatever was pushed after the team member reviewed it.
+          IFS= read -r line <<< "$COMMENT_BODY"
+          if [[ ! "$line" =~ ^/runsim[[:space:]]+([0-9a-f]{40})[[:space:]]*$ ]]; then
+            echo "::error::usage: /runsim <full 40-character commit hash>"
+            exit 1
+          fi
+          echo "ref=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
       - name: Comment PR for Sim test started
         uses: crypto-org-chain/actions-pull-request-add-comment@master
         if: github.event_name == 'issue_comment'
@@ -74,34 +94,13 @@ jobs:
             Simulation tests get triggered and started by `/runsim`. 
             Please check further progress [here](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Github API Request
-        id: request
-        uses: octokit/request-action@b66ca9cd744693e9c29b490fc08831ab66c4a970 # v2.4.0
-        if: github.event_name == 'issue_comment'
-        with:
-          route: ${{ github.event.issue.pull_request.url }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Get Comment PR informations
-        id: pr_data
-        if: github.event_name == 'issue_comment'
-        env:
-          COMMENTBODY: ${{ github.event.comment.body }}
-        run: |
-          echo "repo_name=${{ fromJson(steps.request.outputs.data).head.repo.full_name }}" >> $GITHUB_OUTPUT
-          comment_hash=`echo "$COMMENTBODY" | cut -d' ' -f2` # get commit hash if any
-          if [[ "${comment_hash}" == "/runsim" ]]; then 
-            echo "ref=${{ fromJson(steps.request.outputs.data).head.ref }}" >> $GITHUB_OUTPUT # use default head ref
-          else
-            echo "ref=${comment_hash}" >> $GITHUB_OUTPUT # use comment provided ref
-          fi
       - name: Checkout Comment PR Branch
         uses: actions/checkout@v7
         if: github.event_name == 'issue_comment'
         with:
           submodules: true
           token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ steps.pr_data.outputs.repo_name }}
+          persist-credentials: false
           ref: ${{ steps.pr_data.outputs.ref }}
       - name: Normal check out code
         uses: actions/checkout@v7
@@ -110,7 +109,9 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'pull_request' 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.25.11'
+          go-version: '1.26.12'
+          # /runsim builds PR code in the default branch's cache scope: never save from it
+          cache: ${{ github.event_name != 'issue_comment' }}
       - name: Display go version
         run: go version
       - run: make build
@@ -131,7 +132,7 @@ jobs:
     steps:
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.25.11'
+          go-version: '1.26.12'
       - name: Display go version
         run: go version
       - name: Install runsim
@@ -162,7 +163,7 @@ jobs:
         with:
           submodules: true
           token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ needs.build.outputs.repo_name }}
+          persist-credentials: false
           ref: ${{ needs.build.outputs.ref }}
       - name: Normal check out code
         uses: actions/checkout@v7
@@ -171,8 +172,9 @@ jobs:
           submodules: true
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.25.11'
-          cache: true
+          go-version: '1.26.12'
+          # /runsim builds PR code in the default branch's cache scope: never save from it
+          cache: ${{ github.event_name != 'issue_comment' }}
       - name: Display go version
         run: go version
       # the original repo technote-space does not include auto_merge_enabled into target events
@@ -184,7 +186,7 @@ jobs:
             go.mod
             go.sum
         if: github.event_name == 'push' || github.event_name == 'pull_request'
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary
@@ -219,7 +221,7 @@ jobs:
         with:
           submodules: true
           token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ needs.build.outputs.repo_name }}
+          persist-credentials: false
           ref: ${{ needs.build.outputs.ref }}
       - name: Normal check out code
         uses: actions/checkout@v7
@@ -228,8 +230,9 @@ jobs:
           submodules: true
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.25.11'
-          cache: true
+          go-version: '1.26.12'
+          # /runsim builds PR code in the default branch's cache scope: never save from it
+          cache: ${{ github.event_name != 'issue_comment' }}
       - name: Display go version
         run: go version
       # the original repo technote-space does not include auto_merge_enabled into target events
@@ -241,7 +244,7 @@ jobs:
             go.mod
             go.sum
         if: github.event_name == 'push' || github.event_name == 'pull_request'
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary
@@ -276,7 +279,7 @@ jobs:
         with:
           submodules: true
           token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ needs.build.outputs.repo_name }}
+          persist-credentials: false
           ref: ${{ needs.build.outputs.ref }}
       - name: Normal check out code
         uses: actions/checkout@v7
@@ -285,8 +288,9 @@ jobs:
           submodules: true
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.25.11'
-          cache: true
+          go-version: '1.26.12'
+          # /runsim builds PR code in the default branch's cache scope: never save from it
+          cache: ${{ github.event_name != 'issue_comment' }}
       - name: Display go version
         run: go version
       # the original repo technote-space does not include auto_merge_enabled into target events
@@ -298,7 +302,7 @@ jobs:
             go.mod
             go.sum
         if: github.event_name == 'push' || github.event_name == 'pull_request'
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary
@@ -333,7 +337,7 @@ jobs:
         with:
           submodules: true
           token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ needs.build.outputs.repo_name }}
+          persist-credentials: false
           ref: ${{ needs.build.outputs.ref }}
       - name: Normal check out code
         uses: actions/checkout@v7
@@ -342,8 +346,9 @@ jobs:
           submodules: true
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.25.11'
-          cache: true
+          go-version: '1.26.12'
+          # /runsim builds PR code in the default branch's cache scope: never save from it
+          cache: ${{ github.event_name != 'issue_comment' }}
       - name: Display go version
         run: go version
       # the original repo technote-space does not include auto_merge_enabled into target events
@@ -355,7 +360,7 @@ jobs:
             go.mod
             go.sum
         if: github.event_name == 'push' || github.event_name == 'pull_request'
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary

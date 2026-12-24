@@ -5,6 +5,7 @@
 ### State Machine Breaking
 
 * [#2239](https://github.com/crypto-org-chain/cronos/pull/2239) refactor(mempool): look up pooled txs for eth tx replacement instead of the ante nonce cache.
+* [#2263](https://github.com/crypto-org-chain/cronos/pull/2263) feat!: upgrade to cosmos-sdk v0.55 and add the v1.9 upgrade handler.
 
 ### Client Breaking
 
@@ -12,6 +13,8 @@
 
 ### Bug fixes
 
+* [#2290](https://github.com/crypto-org-chain/cronos/pull/2290) chore(deps): bump go to 1.26.12.
+* [#2281](https://github.com/crypto-org-chain/cronos/pull/2281) fix(deps): replace store/v2 with the crypto-org-chain cosmos-sdk fork.
 * [#2275](https://github.com/crypto-org-chain/cronos/pull/2275) fix(app): refresh the proposal blocklist only from committed state.
 * [#2267](https://github.com/crypto-org-chain/cronos/pull/2267) fix(mempool): report an exact eth tx resend as ErrTxInMempoolCache instead of a replacement.
 * [#2251](https://github.com/crypto-org-chain/cronos/pull/2251) fix(mempool): fix data race on txs shared by the decode cache.

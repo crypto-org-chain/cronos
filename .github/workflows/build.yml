@@ -16,7 +16,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, macos-15]
+        include:
+          - os: ubuntu-latest
+            target: Linux_x86_64
+          - os: ubuntu-latest
+            target: Linux_arm64
+          - os: ubuntu-latest
+            target: Windows_x86_64
+          - os: macos-latest
+            target: Darwin_arm64
+          - os: macos-15
+            target: Darwin_arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -35,8 +45,8 @@ jobs:
             **/*.nix
             .github/workflows/build.yml
             scripts/release.sh
-      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
-        if: steps.changed-files.outputs.any_changed == 'true'
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        if: steps.changed-files.outputs.any_modified == 'true'
         with:
           name: cronos
           # github don't pass secrets for pull request from fork repos,
@@ -46,15 +56,16 @@ jobs:
         # magic-nix-cache v0.2.0 is archived/unmaintained and its arm64-darwin
         # binary crashed on the macos-14 runner (missing libc++ symbol), which
         # hangs the step forever. Restrict it to Linux; macOS relies on cachix.
-        if: runner.os == 'Linux' && steps.changed-files.outputs.any_changed == 'true'
+        if: runner.os == 'Linux' && steps.changed-files.outputs.any_modified == 'true'
       - name: Run build
         run: ./scripts/release.sh
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
         env:
           SKIP_TESTNET: "1"
+          RELEASE_TARGETS: ${{ matrix.target }}
 
-      - name: Install Wine (Ubuntu only)
-        if: matrix.os == 'ubuntu-latest' && steps.changed-files.outputs.any_changed == 'true'
+      - name: Install Wine (Windows target only)
+        if: matrix.target == 'Windows_x86_64' && steps.changed-files.outputs.any_modified == 'true'
         run: |
           set -euo pipefail
 
@@ -136,7 +147,7 @@ jobs:
           fi
 
       - name: Smoke test Windows tarballs under Wine
-        if: matrix.os == 'ubuntu-latest' && steps.changed-files.outputs.any_changed == 'true'
+        if: matrix.target == 'Windows_x86_64' && steps.changed-files.outputs.any_modified == 'true'
         run: |
           set -euo pipefail
 
@@ -308,7 +319,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: "cronosd-tarball-${{ matrix.os }}"
+          name: "cronosd-tarball-${{ matrix.os }}-${{ matrix.target }}"
           path: "*.tar.gz"
           if-no-files-found: ignore
 
@@ -329,8 +340,8 @@ jobs:
             **/*.go
             *.mod
             *.sum
-      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
-        if: steps.changed-files.outputs.any_changed == 'true'
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        if: steps.changed-files.outputs.any_modified == 'true'
         with:
           name: cronos
           # github don't pass secrets for pull request from fork repos,
@@ -339,11 +350,11 @@ jobs:
       - name: test & coverage report creation
         run: |
           nix develop .#rocksdb -c make test
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
       - name: race-detector mempool tests
         run: |
           nix develop .#rocksdb -c make test-race-mempool
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
       - name: filter out proto files
         run: |
           excludelist+=" $(find ./ -type f -name '*.pb.go')"
@@ -352,12 +363,12 @@ jobs:
             echo "Excluding ${filename} from coverage report..."
             sed -i.bak "/$(echo $filename | sed 's/\//\\\//g')/d" coverage.txt
           done
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage.txt
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
 
   gomod2nix:
     runs-on: ubuntu-latest
@@ -376,16 +387,21 @@ jobs:
           nix_path: nixpkgs=channel:nixos-25.11
           extra_nix_config: |
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        if: steps.changed-files.outputs.any_modified == 'true'
+        with:
+          name: cronos
+          skipPush: true
       - name: gomod2nix
         run: nix develop -c gomod2nix
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
       - name: check working directory is clean
         id: changes
         run: |
           set +e
           (git diff --no-ext-diff --exit-code)
-          echo "name=changed::$?" >> $GITHUB_OUTPUT
+          echo "changed=$?" >> $GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
         if: steps.changes.outputs.changed == 1
         with:
@@ -403,32 +419,36 @@ jobs:
       - id: changed-files
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
+          # Unlike the local diff, the API also lists submodule bumps.
+          use_rest_api: ${{ github.event_name == 'pull_request' }}
+          output_renamed_files_as_deleted_and_added: true
           files: |
-            contracts
+            contracts/**
+            .github/workflows/build.yml
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-25.11
           extra_nix_config: |
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-        if: steps.changed-files.outputs.any_changed == 'true'
-      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        if: steps.changed-files.outputs.any_modified == 'true'
         with:
           name: cronos
           extraPullNames: dapp
           signingKey: "${{ secrets.CACHIX_SIGNING_KEY }}"
       - name: test contracts
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
         run: make test-cronos-contracts
       - name: build contracts
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
         run: make gen-cronos-contracts
       - name: check working directory is clean
         id: changes
         run: |
           set +e
           (git diff --no-ext-diff --exit-code)
-          echo "name=changed::$?" >> $GITHUB_OUTPUT
+          echo "changed=$?" >> $GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
         if: steps.changes.outputs.changed == 1
         with:

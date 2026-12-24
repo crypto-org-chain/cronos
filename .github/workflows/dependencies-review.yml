@@ -19,7 +19,7 @@ jobs:
       - name: "Setup Go"
         uses: actions/setup-go@v7
         with:
-          go-version: "1.25.10"
+          go-version: "1.26.12"
           check-latest: true
       - name: "Dependency Review"
         uses: actions/dependency-review-action@v5
@@ -34,12 +34,24 @@ jobs:
           # GO-2025-3443 is a legacy allowlisted entry. Any other GO-ID fails the job.
           ALLOWED="GO-2025-3443"
 
-          if ! make vulncheck 2>&1 | tee govulncheck-output.txt ; then
-            echo "govulncheck failed to execute"
+          # pipefail alone keeps only the last failing status, which would let a failed report write pass as findings
+          set +e
+          make vulncheck 2>&1 | tee govulncheck-output.txt
+          read -r make_status tee_status <<< "${PIPESTATUS[*]}"
+          set -e
+
+          if [ "$tee_status" -ne 0 ]; then
+            echo "::error::could not write the govulncheck report"
             exit 1
           fi
 
-          vulnerabilities=$(grep -oE 'GO-[0-9]{4}-[0-9]+' govulncheck-output.txt | sort -u)
+          # `make` returns the same code for findings and for a scan that could not run
+          if [ "$make_status" -ne 0 ] && ! grep -q '^Vulnerability #' govulncheck-output.txt; then
+            echo "::error::govulncheck failed to execute"
+            exit 1
+          fi
+
+          vulnerabilities=$(grep '^Vulnerability #' govulncheck-output.txt | grep -oE 'GO-[0-9]{4}-[0-9]+' | sort -u || true)
           echo "Detected vulnerabilities: $vulnerabilities"
 
           for vuln in $vulnerabilities; do

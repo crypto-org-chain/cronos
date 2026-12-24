@@ -20,9 +20,6 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/setup-go@v7
-        with:
-          go-version: '1.25.11'
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
@@ -37,8 +34,18 @@ jobs:
             **/*.go
             *.mod
             *.sum
+            .github/workflows/lint.yml
+      - uses: actions/setup-go@v7
+        if: steps.changed-files.outputs.any_modified == 'true'
+        with:
+          go-version: '1.26.12'
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        if: steps.changed-files.outputs.any_modified == 'true'
+        with:
+          name: cronos
+          signingKey: "${{ secrets.CACHIX_SIGNING_KEY }}"
       - uses: actions/cache@v6
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
         with:
           path: |
             ~/.cache/golangci-lint
@@ -58,7 +65,7 @@ jobs:
           go build -tags $BUILD_TAGS ./cmd/cronosd
           golangci-lint run --fix --output.text.path stdout --path-prefix=./ --timeout 30m --build-tags $BUILD_TAGS
         # Check only if there are differences in the source code
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
       - name: check working directory is clean
         id: changes
         run: |
@@ -87,13 +94,13 @@ jobs:
           nix_path: nixpkgs=channel:nixos-25.11
           extra_nix_config: |
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-        if: steps.changed-files.outputs.any_changed == 'true'
-      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        if: steps.changed-files.outputs.any_modified == 'true'
         with:
           name: cronos
       - run: nix-shell -I nixpkgs=./nix -p test-env --run "make lint-py"
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
 
   lint-nix:
     name: Lint nix
@@ -113,6 +120,6 @@ jobs:
           nix_path: nixpkgs=channel:nixos-25.11
           extra_nix_config: |
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
       - run: nix-shell -I nixpkgs=./nix -p nixfmt-rfc-style --run "make lint-nix"
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'

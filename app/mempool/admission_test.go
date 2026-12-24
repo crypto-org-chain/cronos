@@ -32,6 +32,7 @@ import (
 	sdkmath "cosmossdk.io/math"
 
 	baseapp "github.com/cosmos/cosmos-sdk/baseapp"
+	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/client/flags"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	"github.com/cosmos/cosmos-sdk/server"
@@ -78,13 +79,24 @@ type admissionFixture struct {
 // the From field to a different address post-sign so VerifyEthSig must reject.
 func (f *admissionFixture) signTransfer(tb testing.TB, acc *testAccount, tamperFrom *common.Address) []byte {
 	tb.Helper()
-	bz := f.signTransferAt(tb, acc, acc.Nonce, big.NewInt(100000000000), big.NewInt(0), tamperFrom)
+	return f.signTransferWrapped(tb, acc, tamperFrom, nil)
+}
+
+// signTransferWrapped is signTransfer with editWrapper applied to the Cosmos tx wrapper after BuildTx.
+func (f *admissionFixture) signTransferWrapped(tb testing.TB, acc *testAccount, tamperFrom *common.Address, editWrapper func(client.TxBuilder)) []byte {
+	tb.Helper()
+	bz := f.buildTransfer(tb, acc, acc.Nonce, big.NewInt(100000000000), big.NewInt(0), tamperFrom, editWrapper)
 	acc.Nonce++
 	return bz
 }
 
 // signTransferAt is signTransfer at an explicit nonce, fee cap and tip, leaving acc.Nonce unchanged.
-func (f *admissionFixture) signTransferAt(tb testing.TB, acc *testAccount, nonce uint64, feeCap, tip *big.Int, tamperFrom *common.Address) []byte {
+func (f *admissionFixture) signTransferAt(tb testing.TB, acc *testAccount, nonce uint64, feeCap, tip *big.Int) []byte {
+	tb.Helper()
+	return f.buildTransfer(tb, acc, nonce, feeCap, tip, nil, nil)
+}
+
+func (f *admissionFixture) buildTransfer(tb testing.TB, acc *testAccount, nonce uint64, feeCap, tip *big.Int, tamperFrom *common.Address, editWrapper func(client.TxBuilder)) []byte {
 	tb.Helper()
 	tx := evmtypes.NewTx(
 		cronos.TestEthChainID,
@@ -105,8 +117,13 @@ func (f *admissionFixture) signTransferAt(tb testing.TB, acc *testAccount, nonce
 	if tamperFrom != nil {
 		msg.From = tamperFrom.Bytes() // recovered sender != From → verify fails
 	}
-	built, err := msg.BuildTx(f.app.TxConfig().NewTxBuilder(), evmtypes.DefaultEVMDenom)
+	builder := f.app.TxConfig().NewTxBuilder()
+	built, err := msg.BuildTx(builder, evmtypes.DefaultEVMDenom)
 	require.NoError(tb, err)
+	if editWrapper != nil {
+		editWrapper(builder)
+		built = builder.GetTx()
+	}
 	bz, err := f.app.TxConfig().TxEncoder()(built)
 	require.NoError(tb, err)
 	return bz
@@ -597,22 +614,55 @@ func finalizeDuplicate(t *testing.T, f *admissionFixture, bz []byte) {
 }
 
 func TestAppInsertTx_AcceptsAndRejects(t *testing.T) {
-	f := setupAdmissionApp(t, 2)
-
-	valid := f.signTransfer(t, &f.accounts[0], nil)
-	resp, err := f.app.MempoolClient().InsertTx(valid)
-	require.NoError(t, err)
-	require.Equal(t, abci.CodeTypeOK, resp.Code, "valid tx rejected: %s", resp.RawLog)
-	require.Equal(t, 1, f.app.Mempool().CountTx(), "admitted tx must land in the pool")
-
 	tampered := common.Address{0x9}
-	// Tamper a fresh account so rejection is the forged From (sig mismatch), not
-	// nonce/check-state mutated by the prior accepted tx.
-	bz := f.signTransfer(t, &f.accounts[1], &tampered) // recovered sender != From
-	resp, err = f.app.MempoolClient().InsertTx(bz)
-	require.NoError(t, err, "admission failures map to a code, not a transport error")
-	require.NotEqual(t, abci.CodeTypeOK, resp.Code, "tampered tx must be rejected")
-	require.NotEmpty(t, resp.RawLog, "reject must carry a reason for the RPC caller")
+	testCases := []struct {
+		name        string
+		tamperFrom  *common.Address
+		editWrapper func(client.TxBuilder)
+		expectLog   string // empty means the tx is admitted
+	}{
+		{
+			name: "valid transfer",
+		},
+		{
+			name:       "forged From",
+			tamperFrom: &tampered,
+			expectLog:  "signature verification failed",
+		},
+		// The Ethereum signature does not cover these wrapper fields, so anyone could set them on a pending tx.
+		{
+			name: "wrapper sets Unordered",
+			editWrapper: func(b client.TxBuilder) {
+				b.SetUnordered(true)
+				b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
+			},
+			expectLog: "Unordered should be false",
+		},
+		{
+			name: "wrapper sets TimeoutTimestamp",
+			editWrapper: func(b client.TxBuilder) {
+				b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
+			},
+			expectLog: "TimeoutTimestamp should be nil",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setupAdmissionApp(t, 1)
+			bz := f.signTransferWrapped(t, &f.accounts[0], tc.tamperFrom, tc.editWrapper)
+			resp, err := f.app.MempoolClient().InsertTx(bz)
+			require.NoError(t, err, "admission failures map to a code, not a transport error")
+			if tc.expectLog == "" {
+				require.Equal(t, abci.CodeTypeOK, resp.Code, "valid tx rejected: %s", resp.RawLog)
+				require.Equal(t, 1, f.app.Mempool().CountTx(), "admitted tx must land in the pool")
+				return
+			}
+			require.NotEqual(t, abci.CodeTypeOK, resp.Code, "tx must be rejected")
+			require.Contains(t, resp.RawLog, tc.expectLog)
+			require.Zero(t, f.app.Mempool().CountTx())
+		})
+	}
 }
 
 func TestAppInsertTx_Replacement(t *testing.T) {
@@ -649,7 +699,7 @@ func TestAppInsertTx_Replacement(t *testing.T) {
 
 			// Fee cap and tip move together, so the tip sets the bump.
 			signAt := func(tip int64) []byte {
-				return f.signTransferAt(t, acc, 0, big.NewInt(10*tip), big.NewInt(tip), nil)
+				return f.signTransferAt(t, acc, 0, big.NewInt(10*tip), big.NewInt(tip))
 			}
 			resp, err := f.app.MempoolClient().InsertTx(signAt(10e9))
 			require.NoError(t, err)
@@ -694,7 +744,7 @@ func TestAppInsertTx_Replacement(t *testing.T) {
 			require.Equal(t, expTip, pooled.GetMsgs()[0].(*evmtypes.MsgEthereumTx).AsTransaction().GasTipCap())
 
 			// Accepted or rejected, the replacement leaves checkState consistent: the next nonce is admitted.
-			resp, err = f.app.MempoolClient().InsertTx(f.signTransferAt(t, acc, 1, big.NewInt(1e11), big.NewInt(1e10), nil))
+			resp, err = f.app.MempoolClient().InsertTx(f.signTransferAt(t, acc, 1, big.NewInt(1e11), big.NewInt(1e10)))
 			require.NoError(t, err)
 			require.Equal(t, abci.CodeTypeOK, resp.Code, resp.RawLog)
 			require.Equal(t, 2, f.app.Mempool().CountTx())
