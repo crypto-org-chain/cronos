@@ -20,8 +20,9 @@ Lock order: `recheckMu > exec.gate > stagingMu`.
 Signers that share a tx (multi-signer, or a multi-sender batch eth tx) go in one group.
 There, each tx first pulls ahead the lower nonces of all its signers, so a shared tx runs
 after its co-signers' lower nonces even if the pool orders it before them.
-A signer's own tx goes before a shared one at the same nonce, and shared txs that wait on
-each other go last.
+A signer's own tx goes before a shared one at the same nonce. Shared txs at the same nonce
+don't wait on each other, since only one can pass. A shared tx that closes a wait cycle
+goes last.
 `maxRecheckBatch` caps work per cycle, but only between groups. Overflow groups carry
 whole into `deferred`, and their senders are re-staged, because a fee bump changes tx
 identity and would drop out of the carry.

@@ -115,6 +115,11 @@ func (s *LinkedSignersTestSuite) TestRecheckOrder() {
 			want: []int{1, 2, 3},
 		},
 		{
+			name: "shared txs at the same nonce don't wait on each other",
+			txs:  []signers{{at(dave, 0), at(carol, 1)}, {at(carol, 0), at(dave, 0)}, {at(carol, 1)}},
+			want: []int{1, 2},
+		},
+		{
 			name: "a failure leaves the other signers' txs",
 			txs:  []signers{{at(alice, 5)}, {at(bob, 0)}, {at(alice, 6), at(bob, 1)}, {at(dave, 0)}},
 			want: []int{1, 3},

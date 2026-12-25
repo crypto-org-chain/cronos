@@ -530,32 +530,42 @@ func mergeLinked(groups []recheckGroup, links signerLinks) []recheckGroup {
 	return merged
 }
 
-// sortByNonces puts each signer's txs in nonce order and keeps the order
-// otherwise. A signer's own tx goes before a shared one at the same nonce, and a
-// shared tx in a cycle goes last, so neither costs a signer its own txs.
-func sortByNonces(txs []recheckCandidate) []recheckCandidate {
-	type entry struct {
-		seq    uint64
-		shared bool
-		tx     int
+// nonceEntry is a tx's place in one signer's queue.
+type nonceEntry struct {
+	seq    uint64
+	shared bool // has another signer too
+	tx     int
+}
+
+// compare orders by nonce, with a signer's own tx before a shared one. Two shared
+// txs at one nonce are equal: only one can pass, so neither waits for the other.
+func (e nonceEntry) compare(o nonceEntry) int {
+	switch {
+	case e.seq != o.seq:
+		return cmp.Compare(e.seq, o.seq)
+	case e.shared == o.shared:
+		return 0
+	case o.shared:
+		return -1
+	default:
+		return 1
 	}
-	queues := make(map[string][]entry)
+}
+
+// sortByNonces runs each tx after the ones ahead of it in all its signers' queues,
+// and keeps the order otherwise. A shared tx that closes a cycle goes last, so it
+// doesn't cost a signer its own txs.
+func sortByNonces(txs []recheckCandidate) []recheckCandidate {
+	shared := make([]bool, len(txs))
+	queues := make(map[string][]nonceEntry)
 	for i, c := range txs {
-		shared := slices.ContainsFunc(c.nonces, func(n signerNonce) bool { return n.signer != c.nonces[0].signer })
+		shared[i] = slices.ContainsFunc(c.nonces, func(n signerNonce) bool { return n.signer != c.nonces[0].signer })
 		for _, n := range c.nonces {
-			queues[n.signer] = append(queues[n.signer], entry{seq: n.seq, shared: shared, tx: i})
+			queues[n.signer] = append(queues[n.signer], nonceEntry{seq: n.seq, shared: shared[i], tx: i})
 		}
 	}
 	for _, queue := range queues {
-		slices.SortStableFunc(queue, func(a, b entry) int {
-			if a.seq != b.seq || a.shared == b.shared {
-				return cmp.Compare(a.seq, b.seq)
-			}
-			if b.shared {
-				return -1
-			}
-			return 1
-		})
+		slices.SortStableFunc(queue, nonceEntry.compare)
 	}
 
 	sorted := make([]recheckCandidate, 0, len(txs))
@@ -566,17 +576,21 @@ func sortByNonces(txs []recheckCandidate) []recheckCandidate {
 	place = func(i int) {
 		waiting[i] = true
 		for _, n := range txs[i].nonces {
-			for queues[n.signer][0].tx != i {
-				next := queues[n.signer][0].tx
+			entry := nonceEntry{seq: n.seq, shared: shared[i], tx: i}
+			for {
+				front := queues[n.signer][0]
+				if front.tx == i || front.compare(entry) >= 0 {
+					break
+				}
 				switch {
-				case placed[next]:
+				case placed[front.tx]:
 					queues[n.signer] = queues[n.signer][1:]
-				case waiting[next]:
+				case waiting[front.tx]:
 					placed[i] = true
 					cyclic = append(cyclic, txs[i])
 					return
 				default:
-					place(next)
+					place(front.tx)
 				}
 			}
 		}
