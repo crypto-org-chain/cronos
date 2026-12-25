@@ -26,7 +26,7 @@ mempool-gossip-ttl = "{{ .Cronos.MempoolGossipTTL }}"
 # Tx budget per block for mempool.type=app (cronos mainnet empirical: ~2900).
 # Controls both the gossip-reap cap (txs per 500ms reap tick ≈ one block) and a
 # soft recheck-batch cap per Commit cycle. The recheck cap applies between
-# senders, so one sender's pending txs are never split and the first sender
+# groups of linked signers, so a group is never split and the first group
 # always runs whole. 0 = unlimited. Default 2900.
 mempool-txs-per-block = {{ .Cronos.MaxTxPerBlock }}
 

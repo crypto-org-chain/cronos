@@ -366,7 +366,7 @@ func (s *recheckScheduler) capRecheckGroups(groups []recheckGroup) []recheckGrou
 }
 
 // recheckCandidate keeps the first signer's nonce, which tells a gap from a
-// stale nonce. nonces is set only if tx takes more than that one.
+// stale nonce. nonces is set if tx takes more than that one or its group is merged.
 type recheckCandidate struct {
 	tx     sdk.Tx
 	bz     []byte
@@ -381,7 +381,7 @@ type signerNonce struct {
 }
 
 // recheckGroup holds one signer's candidates sorted by seq, or those of linked
-// signers (see mergeLinked). cascadable is false unless they are one signer's
+// signers in mergeLinked's order. cascadable is false unless they are one signer's
 // whole ascending-nonce view, since the cascade rule assumes the next expected
 // nonce is lastOK+1.
 type recheckGroup struct {
