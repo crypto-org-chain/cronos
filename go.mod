@@ -381,10 +381,10 @@ replace (
 	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
 	// v0.40.x
 	github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261208050512-6b7f855dc4d1
-	// release/v0.55.x
-	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261208165423-31a4573083a4
+	// crypto-org-chain/cosmos-sdk#1912; re-pin to release/v0.55.x after merge
+	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261224134722-29ea97cceb41
 	// keep store/v2 on the same fork commit as cosmos-sdk so its store fixes apply
-	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261208165423-31a4573083a4
+	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261224134722-29ea97cceb41
 	// release/v1.2.x: fast index fixes cosmos/iavl#1172, #1174; drop when upstream releases them
 	github.com/cosmos/iavl => github.com/crypto-org-chain/iavl v0.0.0-20261209163303-fce793f358c5
 	// master
@@ -394,8 +394,8 @@ replace (
 	// release/v1.17
 	github.com/ethereum/go-ethereum => github.com/crypto-org-chain/go-ethereum v1.10.20-0.20261029080720-43022f1730ed
 
-	// develop
-	github.com/evmos/ethermint => github.com/crypto-org-chain/ethermint v0.24.1-0.20261209183043-45a3e9c04e10
+	// crypto-org-chain/ethermint#1130; re-pin to develop after merge
+	github.com/evmos/ethermint => github.com/JayT106/ethermint v0.4.2-0.20261224140550-a3a7318fb13c
 
 	github.com/syndtr/goleveldb => github.com/syndtr/goleveldb v1.0.1-0.20210819022825-2ae1ddf74ef7
 )

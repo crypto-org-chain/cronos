@@ -89,8 +89,8 @@ custom modules below. Read `app/app.go` to find keeper wiring, store keys, ante 
 handler registration. Related app-level files:
 - `app/upgrades.go` — chain upgrade handlers (each network upgrade adds a handler here).
 - `app/forks.go`, `app/unblockable.go`, `app/block_address.go` — block-level address blocking / forks.
-- `app/mempool/` — a custom app-side mempool with lock-free admission (`preverify.go`), gossip, and
-  encode/decode caches. Concurrency-sensitive; changes here must pass `make test-race-mempool`.
+- `app/mempool/` — a custom app-side mempool with lock-free admission (`preverify.go`), gossip,
+  encode/decode caches, and panic recovery (`recover.go`). Concurrency-sensitive; changes here must pass `make test-race-mempool`.
 
 ### Custom store backends (the performance core)
 Cronos does **not** use the vanilla IAVL store for production. Two swappable subsystems, both wired in
@@ -138,8 +138,8 @@ upstream project on GitHub — the fork can and does differ. Resolve the actual 
 
 | Concern | Module (import path) | Actual source after `replace` | Pinned version |
 |---|---|---|---|
-| Cosmos SDK (app framework, auth/bank/gov/staking, ante handlers, baseapp) | `github.com/cosmos/cosmos-sdk` (and `store/v2`, kept on the same commit) | **`github.com/crypto-org-chain/cosmos-sdk`** (fork) | `v0.50.6-...20261208165423-31a4573083a4` (release/v0.55.x) |
-| EVM execution & JSON-RPC (`x/evm`, `x/feemarket`, statedb) | `github.com/evmos/ethermint` | **`github.com/crypto-org-chain/ethermint`** (fork) | `v0.24.1-...20261203215732-7a759769fff1` (develop) |
+| Cosmos SDK (app framework, auth/bank/gov/staking, ante handlers, baseapp) | `github.com/cosmos/cosmos-sdk` (and `store/v2`, kept on the same commit) | **`github.com/crypto-org-chain/cosmos-sdk`** (fork) | `v0.50.6-...20261224134722-29ea97cceb41` (crypto-org-chain/cosmos-sdk#1912) |
+| EVM execution & JSON-RPC (`x/evm`, `x/feemarket`, statedb) | `github.com/evmos/ethermint` | **`github.com/JayT106/ethermint`** (fork) | `v0.4.2-0.20261224140550-a3a7318fb13c` (crypto-org-chain/ethermint#1130) |
 | Consensus / networking / mempool | `github.com/cometbft/cometbft` | **`github.com/crypto-org-chain/cometbft`** (fork) | `v0.0.0-...20261208050512-6b7f855dc4d1` (v0.40 line) |
 | IAVL tree (non-memiavl stores) | `github.com/cosmos/iavl` | **`github.com/crypto-org-chain/iavl`** (fork) | `v0.0.0-...20261209163303-fce793f358c5` (release/v1.2.x) |
 | Custom store: memiavl, versiondb, store | `github.com/crypto-org-chain/cronos-store/{memiavl,versiondb,store}` | **`crypto-org-chain/cronos-store`** (fork target pins) | `...20261202224826-e972919f9ff9` |
