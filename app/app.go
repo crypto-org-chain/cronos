@@ -594,6 +594,8 @@ func New(
 			if ppHandler != nil {
 				ppHandler.SetMempoolManager(manager)
 			}
+		} else if txPool != nil {
+			app.SetCheckTxHandler(cronosmempool.NewFloodCheckTxHandler(txPool, signerExtractor, activeDecoder, app.Trace()))
 		}
 	})
 

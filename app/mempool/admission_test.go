@@ -786,6 +786,11 @@ func TestAppCommitTakesAdmissionGate(t *testing.T) {
 // The SignerInfo carries no public key, valid only because acc's key is already on-chain.
 func (f *admissionFixture) signBankSendWithoutPubKey(tb testing.TB, acc *testAccount) []byte {
 	tb.Helper()
+	return f.signBankSend(tb, acc, nil)
+}
+
+func (f *admissionFixture) signBankSend(tb testing.TB, acc *testAccount, pubKey cryptotypes.PubKey) []byte {
+	tb.Helper()
 	txCfg := f.app.TxConfig()
 	from := sdk.AccAddress(acc.Address.Bytes())
 	builder := txCfg.NewTxBuilder()
@@ -793,6 +798,7 @@ func (f *admissionFixture) signBankSendWithoutPubKey(tb testing.TB, acc *testAcc
 	builder.SetGasLimit(200000)
 	builder.SetFeeAmount(sdk.NewCoins(sdk.NewCoin(evmtypes.DefaultEVMDenom, sdkmath.NewIntWithDecimal(1, 16))))
 	sig := signing.SignatureV2{
+		PubKey:   pubKey,
 		Data:     &signing.SingleSignatureData{SignMode: signing.SignMode_SIGN_MODE_DIRECT},
 		Sequence: acc.Nonce,
 	}

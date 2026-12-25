@@ -360,22 +360,26 @@ func (a *Manager) CheckTxHandler() sdk.CheckTxHandler {
 		defer a.gate.unlock()
 
 		gasInfo, result, anteEvents, err := runTx(req.Tx, tx)
-		if err != nil {
-			return sdkerrors.ResponseCheckTxWithEvents(err, gasInfo.GasWanted, gasInfo.GasUsed, anteEvents, a.trace), nil
+		if err == nil {
+			a.encCache.Set(tx, canonical)
+			a.pendingTxCache.invalidate()
 		}
+		return checkTxResponse(gasInfo, result, anteEvents, err, a.trace), nil
+	}
+}
 
-		a.encCache.Set(tx, canonical)
-		a.pendingTxCache.invalidate()
-
-		// No MarkEventsToIndex (unlike default CheckTx): that flag only feeds
-		// the tx indexer on FinalizeBlock results, not CheckTx.
-		return &abci.ResponseCheckTx{
-			GasWanted: int64(gasInfo.GasWanted),
-			GasUsed:   int64(gasInfo.GasUsed),
-			Log:       result.Log,
-			Data:      result.Data,
-			Events:    result.Events,
-		}, nil
+func checkTxResponse(gasInfo sdk.GasInfo, result *sdk.Result, anteEvents []abci.Event, err error, trace bool) *abci.ResponseCheckTx {
+	if err != nil {
+		return sdkerrors.ResponseCheckTxWithEvents(err, gasInfo.GasWanted, gasInfo.GasUsed, anteEvents, trace)
+	}
+	// No MarkEventsToIndex (unlike default CheckTx): that flag only feeds
+	// the tx indexer on FinalizeBlock results, not CheckTx.
+	return &abci.ResponseCheckTx{
+		GasWanted: int64(gasInfo.GasWanted),
+		GasUsed:   int64(gasInfo.GasUsed),
+		Log:       result.Log,
+		Data:      result.Data,
+		Events:    result.Events,
 	}
 }
 
@@ -836,8 +840,10 @@ type poolKey struct {
 
 func (k poolKey) valid() bool { return k.sender != "" }
 
-func (a *Manager) keyOf(tx sdk.Tx) poolKey {
-	sigs := a.signerData(tx)
+func (a *Manager) keyOf(tx sdk.Tx) poolKey { return poolKeyOf(a.signer, tx) }
+
+func poolKeyOf(signer sdkmempool.SignerExtractionAdapter, tx sdk.Tx) poolKey {
+	sigs := signerData(signer, tx)
 	if len(sigs) == 0 {
 		return poolKey{}
 	}
@@ -846,7 +852,7 @@ func (a *Manager) keyOf(tx sdk.Tx) poolKey {
 
 // keyAndSigners returns tx's pool key and signers from one signer extraction.
 func (a *Manager) keyAndSigners(tx sdk.Tx) (poolKey, []string) {
-	sigs := a.signerData(tx)
+	sigs := signerData(a.signer, tx)
 	signers := signerStrings(sigs)
 	if len(sigs) == 0 {
 		return poolKey{}, signers
@@ -855,11 +861,11 @@ func (a *Manager) keyAndSigners(tx sdk.Tx) (poolKey, []string) {
 }
 
 // signerData returns tx's signers, or nil when they can't be extracted.
-func (a *Manager) signerData(tx sdk.Tx) []sdkmempool.SignerData {
-	if a.signer == nil || tx == nil {
+func signerData(signer sdkmempool.SignerExtractionAdapter, tx sdk.Tx) []sdkmempool.SignerData {
+	if signer == nil || tx == nil {
 		return nil
 	}
-	sigs, err := a.signer.GetSigners(tx)
+	sigs, err := signer.GetSigners(tx)
 	if err != nil {
 		return nil
 	}
@@ -891,7 +897,7 @@ func (a *Manager) stagedSenders(tx sdk.Tx) []string {
 }
 
 func (a *Manager) signers(tx sdk.Tx) []string {
-	return signerStrings(a.signerData(tx))
+	return signerStrings(signerData(a.signer, tx))
 }
 
 func signerStrings(sigs []sdkmempool.SignerData) []string {

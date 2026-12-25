@@ -7,10 +7,12 @@ import (
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	cronos "github.com/crypto-org-chain/cronos/app"
+	evmtypes "github.com/evmos/ethermint/x/evm/types"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/cosmos/cosmos-sdk/client"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkmempool "github.com/cosmos/cosmos-sdk/types/mempool"
 )
 
 // ReplaceNonceTestSuite checks that tx replacement keeps the pool and checkState nonces in step.
@@ -115,6 +117,67 @@ func (s *ReplaceNonceTestSuite) TestUsedNonceWithoutRecheck() {
 			s.Require().NotEqual(abci.CodeTypeOK, code)
 			s.Require().Contains(log, "invalid nonce")
 			s.admit(s.sign(2, 10e9))
+		})
+	}
+}
+
+func (s *ReplaceNonceTestSuite) TestFloodRecheck() {
+	replacedCode := sdkmempool.ErrTxReplacement.ABCICode()
+	bankSend := func() []byte { return s.f.signBankSend(s.T(), &s.f.accounts[1], s.f.accounts[1].Priv.PubKey()) }
+	testCases := []struct {
+		name     string
+		admitted func() [][]byte
+		expCodes []uint32
+		expTips  []int64
+	}{
+		{
+			"eth txs in nonce order",
+			func() [][]byte { return [][]byte{s.sign(0, 10e9), s.sign(1, 10e9)} },
+			[]uint32{0, 0},
+			[]int64{10e9, 10e9},
+		},
+		{
+			"replaced tx gives way to its replacement",
+			func() [][]byte { return [][]byte{s.sign(0, 10e9), s.sign(0, 20e9), s.sign(1, 10e9)} },
+			[]uint32{replacedCode, 0, 0},
+			[]int64{20e9, 10e9},
+		},
+		{
+			"tx replaced twice",
+			func() [][]byte { return [][]byte{s.sign(0, 10e9), s.sign(0, 20e9), s.sign(0, 40e9)} },
+			[]uint32{replacedCode, replacedCode, 0},
+			[]int64{40e9},
+		},
+		{
+			"cosmos tx",
+			func() [][]byte { return [][]byte{bankSend()} },
+			[]uint32{0},
+			nil,
+		},
+	}
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			s.setup(minimalOptionsMap{cronos.FlagMempoolType: ""})
+			txs := tc.admitted()
+			for _, bz := range txs {
+				s.admit(bz)
+			}
+			s.block()
+
+			// CometBFT keeps replaced txs and rechecks in admission order.
+			codes := make([]uint32, len(txs))
+			for i, bz := range txs {
+				codes[i], _ = s.checkTx(bz, abci.CheckTxType_Recheck)
+			}
+			s.Require().Equal(tc.expCodes, codes)
+
+			for nonce, tip := range tc.expTips {
+				pooled, ok := s.f.app.Mempool().(sdkmempool.TxLookupMempool).GetTx(sdk.AccAddress(s.f.accounts[0].Address.Bytes()).String(), uint64(nonce))
+				s.Require().True(ok, "nonce %d", nonce)
+				ethMsg, ok := pooled.GetMsgs()[0].(*evmtypes.MsgEthereumTx)
+				s.Require().True(ok)
+				s.Require().Equal(big.NewInt(tip), ethMsg.AsTransaction().GasTipCap())
+			}
 		})
 	}
 }
