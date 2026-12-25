@@ -1,0 +1,120 @@
+package mempool_test
+
+import (
+	"maps"
+	"math/big"
+	"testing"
+
+	abci "github.com/cometbft/cometbft/abci/types"
+	cronos "github.com/crypto-org-chain/cronos/app"
+	"github.com/stretchr/testify/suite"
+
+	"github.com/cosmos/cosmos-sdk/client"
+	sdk "github.com/cosmos/cosmos-sdk/types"
+)
+
+// ReplaceNonceTestSuite checks that tx replacement keeps the pool and checkState nonces in step.
+type ReplaceNonceTestSuite struct {
+	suite.Suite
+	f      *admissionFixture
+	height int64
+}
+
+func TestReplaceNonceTestSuite(t *testing.T) {
+	suite.Run(t, new(ReplaceNonceTestSuite))
+}
+
+func (s *ReplaceNonceTestSuite) setup(opts minimalOptionsMap) {
+	all := minimalOptionsMap{cronos.FlagMempoolFeeBump: 10}
+	maps.Copy(all, opts)
+	s.f = setupAdmissionAppWithOpts(s.T(), 2, all)
+	s.height = 1
+	s.block() // the block after genesis has no fee market state to check fees against
+}
+
+func (s *ReplaceNonceTestSuite) sign(nonce uint64, tip int64) []byte {
+	return s.f.signTransferAt(s.T(), &s.f.accounts[0], nonce, big.NewInt(10*tip), big.NewInt(tip))
+}
+
+func (s *ReplaceNonceTestSuite) batch(txs ...[]byte) []byte {
+	txCfg := s.f.app.TxConfig()
+	var (
+		msgs []sdk.Msg
+		gas  uint64
+		fee  sdk.Coins
+	)
+	for _, bz := range txs {
+		tx, err := txCfg.TxDecoder()(bz)
+		s.Require().NoError(err)
+		feeTx, ok := tx.(sdk.FeeTx)
+		s.Require().True(ok)
+		msgs = append(msgs, tx.GetMsgs()...)
+		gas += feeTx.GetGas()
+		fee = fee.Add(feeTx.GetFee()...)
+	}
+	return s.f.buildTransfer(s.T(), &s.f.accounts[0], 0, big.NewInt(1), big.NewInt(0), nil, func(b client.TxBuilder) {
+		s.Require().NoError(b.SetMsgs(msgs...))
+		b.SetGasLimit(gas)
+		b.SetFeeAmount(fee)
+	})
+}
+
+func (s *ReplaceNonceTestSuite) submit(bz []byte) (uint32, string) {
+	if s.f.app.MempoolManager() != nil {
+		resp, err := s.f.app.MempoolClient().InsertTx(bz)
+		s.Require().NoError(err)
+		return resp.Code, resp.RawLog
+	}
+	return s.checkTx(bz, abci.CheckTxType_New)
+}
+
+func (s *ReplaceNonceTestSuite) checkTx(bz []byte, typ abci.CheckTxType) (uint32, string) {
+	resp, err := s.f.app.CheckTx(&abci.RequestCheckTx{Tx: bz, Type: typ})
+	s.Require().NoError(err)
+	return resp.Code, resp.Log
+}
+
+func (s *ReplaceNonceTestSuite) admit(bz []byte) {
+	code, log := s.submit(bz)
+	s.Require().Equal(abci.CodeTypeOK, code, log)
+}
+
+func (s *ReplaceNonceTestSuite) block(txs ...[]byte) {
+	s.height++
+	resp, err := s.f.app.FinalizeBlock(&abci.RequestFinalizeBlock{Height: s.height, ProposerAddress: s.f.consAddress, Txs: txs})
+	s.Require().NoError(err)
+	for _, res := range resp.TxResults {
+		s.Require().Equal(abci.CodeTypeOK, res.Code, res.Log)
+	}
+	_, err = s.f.app.Commit()
+	s.Require().NoError(err)
+}
+
+func (s *ReplaceNonceTestSuite) TestUsedNonceWithoutRecheck() {
+	testCases := []struct {
+		name string
+		opts minimalOptionsMap
+	}{
+		{"app mode", nil},
+		{"flood mode", minimalOptionsMap{cronos.FlagMempoolType: ""}},
+	}
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			opts := minimalOptionsMap{cronos.FlagMempoolRecheck: false}
+			maps.Copy(opts, tc.opts)
+			s.setup(opts)
+
+			first, second := s.sign(0, 10e9), s.sign(1, 10e9)
+			s.admit(first)
+			s.admit(second)
+			// The pool keys the batch by nonce 0, so the pooled tx at nonce 1 outlives the block.
+			s.block(s.batch(first, second))
+			s.Require().Equal(1, s.f.app.Mempool().CountTx())
+
+			code, log := s.submit(s.sign(1, 20e9))
+			s.Require().NotEqual(abci.CodeTypeOK, code)
+			s.Require().Contains(log, "invalid nonce")
+			s.admit(s.sign(2, 10e9))
+		})
+	}
+}

@@ -492,7 +492,13 @@ func New(
 		logger.Info("NoOpMempool is enabled")
 		mpool = mempool.NoOpMempool{}
 	}
-	txPool := ethTxPool(mpool, disableTxReplacement)
+	// recheckEnabled mirrors CometBFT's mempool.recheck (default true).
+	recheckEnabled := true
+	if v := appOpts.Get(FlagMempoolRecheck); v != nil {
+		recheckEnabled = parseBoolFlag(FlagMempoolRecheck, v)
+	}
+	// Without recheck a stale pooled tx would let the ante admit a used nonce.
+	txPool := ethTxPool(mpool, disableTxReplacement || !recheckEnabled)
 	logger.Info("Tx replacement", "enabled", txPool != nil)
 	blockProposalHandler := NewProposalHandler(activeDecoder, identity, addressCodec)
 	chainId := cast.ToString(appOpts.Get(flags.FlagChainID))
@@ -502,14 +508,9 @@ func New(
 	default:
 		panic(fmt.Sprintf("unrecognized mempool.type %q; valid values: app, flood, \"\"", mempoolType))
 	}
-	// recheckEnabled mirrors CometBFT's mempool.recheck (default true). Both flags
-	// only matter for mempool.type=app, so they are parsed (and rejected) only then.
-	recheckEnabled := true
+	// The flag only matters for mempool.type=app, so it is parsed (and rejected) only then.
 	rpcMaxInflight := cmdcfg.DefaultMempoolRPCMaxInflight
 	if mempoolType == cronosmempool.TypeApp {
-		if v := appOpts.Get(FlagMempoolRecheck); v != nil {
-			recheckEnabled = parseBoolFlag(FlagMempoolRecheck, v)
-		}
 		if v := appOpts.Get(FlagMempoolRPCMaxInflight); v != nil {
 			rpcMaxInflight = parseNonNegativeIntFlag(FlagMempoolRPCMaxInflight, v)
 		}
