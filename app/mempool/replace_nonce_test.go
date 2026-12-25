@@ -7,6 +7,7 @@ import (
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	cronos "github.com/crypto-org-chain/cronos/app"
+	cronosmempool "github.com/crypto-org-chain/cronos/app/mempool"
 	evmtypes "github.com/evmos/ethermint/x/evm/types"
 	"github.com/stretchr/testify/suite"
 
@@ -121,6 +122,35 @@ func (s *ReplaceNonceTestSuite) TestUsedNonceWithoutRecheck() {
 	}
 }
 
+func (s *ReplaceNonceTestSuite) TestReplaceWithoutRecheck() {
+	for name, mempoolType := range map[string]string{"app mode": cronosmempool.TypeApp, "flood mode": ""} {
+		s.Run(name, func() {
+			s.setup(minimalOptionsMap{cronos.FlagMempoolRecheck: false, cronos.FlagMempoolType: mempoolType})
+			s.admit(s.sign(0, 10e9))
+
+			bumped := s.sign(0, 20e9)
+			code, log := s.submit(bumped)
+			s.Require().NotEqual(abci.CodeTypeOK, code)
+			s.Require().Contains(log, "invalid nonce")
+
+			s.block()
+			s.admit(bumped)
+			s.Require().Equal(1, s.f.app.Mempool().CountTx())
+			s.requirePooledTip(0, 20e9)
+		})
+	}
+}
+
+func (s *ReplaceNonceTestSuite) requirePooledTip(nonce uint64, tip int64) {
+	pool, ok := s.f.app.Mempool().(sdkmempool.TxLookupMempool)
+	s.Require().True(ok)
+	pooled, ok := pool.GetTx(sdk.AccAddress(s.f.accounts[0].Address.Bytes()).String(), nonce)
+	s.Require().True(ok, "nonce %d", nonce)
+	ethMsg, ok := pooled.GetMsgs()[0].(*evmtypes.MsgEthereumTx)
+	s.Require().True(ok)
+	s.Require().Equal(big.NewInt(tip), ethMsg.AsTransaction().GasTipCap())
+}
+
 func (s *ReplaceNonceTestSuite) TestFloodRecheck() {
 	replacedCode := sdkmempool.ErrTxReplacement.ABCICode()
 	bankSend := func() []byte { return s.f.signBankSend(s.T(), &s.f.accounts[1], s.f.accounts[1].Priv.PubKey()) }
@@ -149,6 +179,12 @@ func (s *ReplaceNonceTestSuite) TestFloodRecheck() {
 			[]int64{40e9},
 		},
 		{
+			"batch replaced by a single tx",
+			func() [][]byte { return [][]byte{s.batch(s.sign(0, 10e9), s.sign(1, 10e9)), s.sign(0, 20e9)} },
+			[]uint32{replacedCode, 0},
+			[]int64{20e9},
+		},
+		{
 			"cosmos tx",
 			func() [][]byte { return [][]byte{bankSend()} },
 			[]uint32{0},
@@ -172,11 +208,7 @@ func (s *ReplaceNonceTestSuite) TestFloodRecheck() {
 			s.Require().Equal(tc.expCodes, codes)
 
 			for nonce, tip := range tc.expTips {
-				pooled, ok := s.f.app.Mempool().(sdkmempool.TxLookupMempool).GetTx(sdk.AccAddress(s.f.accounts[0].Address.Bytes()).String(), uint64(nonce))
-				s.Require().True(ok, "nonce %d", nonce)
-				ethMsg, ok := pooled.GetMsgs()[0].(*evmtypes.MsgEthereumTx)
-				s.Require().True(ok)
-				s.Require().Equal(big.NewInt(tip), ethMsg.AsTransaction().GasTipCap())
+				s.requirePooledTip(uint64(nonce), tip)
 			}
 		})
 	}

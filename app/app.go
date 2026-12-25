@@ -497,9 +497,10 @@ func New(
 	if v := appOpts.Get(FlagMempoolRecheck); v != nil {
 		recheckEnabled = parseBoolFlag(FlagMempoolRecheck, v)
 	}
-	// Without recheck a stale pooled tx would let the ante admit a used nonce.
+	// Without recheck a stale pooled tx would let the ante admit a used nonce. The pool itself still
+	// replaces a tx whose nonce the ante accepts, or an underpriced one could never be bumped.
 	txPool := ethTxPool(mpool, disableTxReplacement || !recheckEnabled)
-	logger.Info("Tx replacement", "enabled", txPool != nil)
+	logger.Info("Tx replacement", "enabled", !disableTxReplacement, "pending_nonce", txPool != nil)
 	blockProposalHandler := NewProposalHandler(activeDecoder, identity, addressCodec)
 	chainId := cast.ToString(appOpts.Get(flags.FlagChainID))
 	mempoolType := cast.ToString(appOpts.Get(FlagMempoolType))
@@ -508,7 +509,7 @@ func New(
 	default:
 		panic(fmt.Sprintf("unrecognized mempool.type %q; valid values: app, flood, \"\"", mempoolType))
 	}
-	// The flag only matters for mempool.type=app, so it is parsed (and rejected) only then.
+	// rpc-max-inflight only matters for mempool.type=app, so it is parsed (and rejected) only then.
 	rpcMaxInflight := cmdcfg.DefaultMempoolRPCMaxInflight
 	if mempoolType == cronosmempool.TypeApp {
 		if v := appOpts.Get(FlagMempoolRPCMaxInflight); v != nil {
@@ -595,7 +596,7 @@ func New(
 				ppHandler.SetMempoolManager(manager)
 			}
 		} else if txPool != nil {
-			app.SetCheckTxHandler(cronosmempool.NewFloodCheckTxHandler(txPool, signerExtractor, activeDecoder, app.Trace()))
+			app.SetCheckTxHandler(cronosmempool.NewFloodCheckTxHandler(txPool, signerExtractor, activeDecoder, logger.With("module", "app-mempool"), app.Trace()))
 		}
 	})
 
