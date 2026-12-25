@@ -97,6 +97,24 @@ func (s *LinkedSignersTestSuite) TestRecheckOrder() {
 			want: []int{2, 3},
 		},
 		{
+			name: "shared txs in a cycle leave a signer's own txs",
+			txs: []signers{
+				{at(bob, 0)},
+				{at(bob, 1)},
+				{at(bob, 2)},
+				{at(bob, 3)},
+				{at(bob, 4)},
+				{at(alice, 0), at(bob, 4)},
+				{at(alice, 1), at(bob, 1)},
+			},
+			want: []int{0, 1, 2, 3, 4},
+		},
+		{
+			name: "own tx goes before a shared one at the same nonce",
+			txs:  []signers{{at(alice, 0), at(bob, 1)}, {at(bob, 0)}, {at(bob, 1)}, {at(bob, 2)}},
+			want: []int{1, 2, 3},
+		},
+		{
 			name: "a failure leaves the other signers' txs",
 			txs:  []signers{{at(alice, 5)}, {at(bob, 0)}, {at(alice, 6), at(bob, 1)}, {at(dave, 0)}},
 			want: []int{1, 3},
@@ -233,4 +251,21 @@ func (s *LinkedSignersTestSuite) TestBatchEthTxAfterCoSendersLowerNonce() {
 
 	s.Require().Len(groups, 1)
 	s.Require().Equal([]sdk.Tx{lower, batch}, candidateTxs(groups[0].txs))
+}
+
+func BenchmarkSortByNonces(b *testing.B) {
+	const n = 5000
+	keys := []string{"alice", "bob", "carol", "dave"}
+	next := make([]uint64, len(keys))
+	chain := make([]recheckCandidate, n)
+	for i := range chain {
+		x, y := i%len(keys), (i+1)%len(keys)
+		chain[n-1-i] = recheckCandidate{nonces: []signerNonce{{keys[x], next[x]}, {keys[y], next[y]}}}
+		next[x]++
+		next[y]++
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sortByNonces(chain)
+	}
 }

@@ -530,45 +530,65 @@ func mergeLinked(groups []recheckGroup, links signerLinks) []recheckGroup {
 	return merged
 }
 
-// sortByNonces moves each tx's lower nonces, of any of its signers, ahead of it
-// and keeps the order otherwise. Txs that wait on each other can't all pass, so
-// their order is arbitrary.
+// sortByNonces puts each signer's txs in nonce order and keeps the order
+// otherwise. A signer's own tx goes before a shared one at the same nonce, and a
+// shared tx in a cycle goes last, so neither costs a signer its own txs.
 func sortByNonces(txs []recheckCandidate) []recheckCandidate {
 	type entry struct {
-		seq uint64
-		tx  int
+		seq    uint64
+		shared bool
+		tx     int
 	}
-	pending := make(map[string][]entry)
+	queues := make(map[string][]entry)
 	for i, c := range txs {
+		shared := slices.ContainsFunc(c.nonces, func(n signerNonce) bool { return n.signer != c.nonces[0].signer })
 		for _, n := range c.nonces {
-			pending[n.signer] = append(pending[n.signer], entry{seq: n.seq, tx: i})
+			queues[n.signer] = append(queues[n.signer], entry{seq: n.seq, shared: shared, tx: i})
 		}
 	}
-	for _, entries := range pending {
-		slices.SortStableFunc(entries, func(a, b entry) int { return cmp.Compare(a.seq, b.seq) })
+	for _, queue := range queues {
+		slices.SortStableFunc(queue, func(a, b entry) int {
+			if a.seq != b.seq || a.shared == b.shared {
+				return cmp.Compare(a.seq, b.seq)
+			}
+			if b.shared {
+				return -1
+			}
+			return 1
+		})
 	}
 
 	sorted := make([]recheckCandidate, 0, len(txs))
-	visited := make([]bool, len(txs))
-	var visit func(i int)
-	visit = func(i int) {
-		if visited[i] {
-			return
-		}
-		visited[i] = true
+	var cyclic []recheckCandidate
+	waiting := make([]bool, len(txs))
+	placed := make([]bool, len(txs))
+	var place func(i int)
+	place = func(i int) {
+		waiting[i] = true
 		for _, n := range txs[i].nonces {
-			for len(pending[n.signer]) > 0 && pending[n.signer][0].seq < n.seq {
-				lower := pending[n.signer][0]
-				pending[n.signer] = pending[n.signer][1:]
-				visit(lower.tx)
+			for queues[n.signer][0].tx != i {
+				next := queues[n.signer][0].tx
+				switch {
+				case placed[next]:
+					queues[n.signer] = queues[n.signer][1:]
+				case waiting[next]:
+					placed[i] = true
+					cyclic = append(cyclic, txs[i])
+					return
+				default:
+					place(next)
+				}
 			}
 		}
+		placed[i] = true
 		sorted = append(sorted, txs[i])
 	}
 	for i := range txs {
-		visit(i)
+		if !placed[i] {
+			place(i)
+		}
 	}
-	return sorted
+	return append(sorted, cyclic...)
 }
 
 // recheckChunkSize bounds one gate hold (~1.4ms at ~22µs per RunTx) for
