@@ -12,6 +12,7 @@
 
 ### Bug fixes
 
+* [#2159](https://github.com/crypto-org-chain/cronos/pull/2159) fix(mempool): recheck per signer group and cascade-evict only behind a proven nonce gap.
 * [#2290](https://github.com/crypto-org-chain/cronos/pull/2290) chore(deps): bump go to 1.26.12.
 * [#2281](https://github.com/crypto-org-chain/cronos/pull/2281) fix(deps): replace store/v2 with the crypto-org-chain cosmos-sdk fork.
 * [#2275](https://github.com/crypto-org-chain/cronos/pull/2275) fix(app): refresh the proposal blocklist only from committed state.
