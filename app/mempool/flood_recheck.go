@@ -27,8 +27,8 @@ type FloodRechecker struct {
 	logger  log.Logger
 	trace   bool
 
-	// done needs no lock: CometBFT commits and rechecks in one goroutine, under its mempool lock.
-	done map[poolKey]recheckedTx
+	// rechecked needs no lock: CometBFT holds its mempool lock from a commit until its recheck ends.
+	rechecked map[poolKey]recheckedTx
 }
 
 func NewFloodRechecker(
@@ -40,18 +40,18 @@ func NewFloodRechecker(
 	trace bool,
 ) *FloodRechecker {
 	return &FloodRechecker{
-		pool:    pool,
-		signer:  signer,
-		decoder: decoder,
-		encoder: encoder,
-		logger:  logger,
-		trace:   trace,
-		done:    make(map[poolKey]recheckedTx),
+		pool:      pool,
+		signer:    signer,
+		decoder:   decoder,
+		encoder:   encoder,
+		logger:    logger,
+		trace:     trace,
+		rechecked: make(map[poolKey]recheckedTx),
 	}
 }
 
 // Reset must run on every commit, before the block's recheck.
-func (r *FloodRechecker) Reset() { clear(r.done) }
+func (r *FloodRechecker) Reset() { clear(r.rechecked) }
 
 func (r *FloodRechecker) CheckTxHandler() sdk.CheckTxHandler {
 	return func(runTx sdk.RunTx, req *abci.RequestCheckTx) (resp *abci.ResponseCheckTx, _ error) {
@@ -78,17 +78,18 @@ func (r *FloodRechecker) recheck(runTx sdk.RunTx, bz []byte) *abci.ResponseCheck
 		return r.run(runTx, bz, tx)
 	}
 
-	checked, ok := r.done[key]
+	checked, ok := r.rechecked[key]
 	if !ok {
 		checked.tx = tx
+		checkedBz := bz
 		if pooled, found := r.pool.GetTx(key.sender, key.nonce); found && !sameEthTxs(pooled, tx) {
 			checked.tx = pooled
-			if bz, err = r.encoder(pooled); err != nil {
+			if checkedBz, err = r.encoder(pooled); err != nil {
 				return r.errResponse(err)
 			}
 		}
-		checked.resp = r.run(runTx, bz, checked.tx)
-		r.done[key] = checked
+		checked.resp = r.run(runTx, checkedBz, checked.tx)
+		r.rechecked[key] = checked
 	}
 	if !sameEthTxs(checked.tx, tx) {
 		return r.errResponse(sdkmempool.ErrTxReplacement)

@@ -8,7 +8,7 @@ import (
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/ethereum/go-ethereum/common"
 	ethermintante "github.com/evmos/ethermint/ante"
-	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"cosmossdk.io/log/v2"
 
@@ -28,7 +28,15 @@ type panickingTxPool struct{}
 
 func (panickingTxPool) GetTx(string, uint64) (sdk.Tx, bool) { panic("lookup") }
 
-func TestFloodRechecker(t *testing.T) {
+type FloodRecheckerTestSuite struct {
+	suite.Suite
+}
+
+func TestFloodRecheckerTestSuite(t *testing.T) {
+	suite.Run(t, new(FloodRecheckerTestSuite))
+}
+
+func (s *FloodRecheckerTestSuite) TestCheckTxHandler() {
 	const (
 		oldTx    = "old"
 		bumpedTx = "bumped"
@@ -133,7 +141,7 @@ func TestFloodRechecker(t *testing.T) {
 		},
 	}
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
+		s.Run(tc.name, func() {
 			pooled := stubTxPool{}
 			if tc.pooled != "" {
 				pooled[key] = txs[tc.pooled]
@@ -158,15 +166,15 @@ func TestFloodRechecker(t *testing.T) {
 
 			for i, name := range tc.reqs {
 				resp, err := handler(runTx, &abci.RequestCheckTx{Tx: []byte(name), Type: checkType})
-				require.NoError(t, err)
+				s.Require().NoError(err)
 				want := &abci.ResponseCheckTx{}
 				if tc.expErrs[i] != nil {
 					want = sdkerrors.ResponseCheckTxWithEvents(tc.expErrs[i], 0, 0, nil, false)
 				}
-				require.Equal(t, want.Code, resp.Code, "%s: %s", name, resp.Log)
-				require.Equal(t, want.Codespace, resp.Codespace, name)
+				s.Require().Equal(want.Code, resp.Code, "%s: %s", name, resp.Log)
+				s.Require().Equal(want.Codespace, resp.Codespace, name)
 			}
-			require.Equal(t, tc.expRun, ran)
+			s.Require().Equal(tc.expRun, ran)
 		})
 	}
 }
