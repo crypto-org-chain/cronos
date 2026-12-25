@@ -737,69 +737,45 @@ func (a *Manager) capRecheckTxs(candidates []sdk.Tx) []sdk.Tx {
 // runRecheck re-validates candidates via RunTx(ReCheck)
 func (a *Manager) runRecheck(candidates []sdk.Tx) {
 	var evicted float32
-	// A second recheck of one tx would fail its nonce and evict it. Only a redirect can cause that,
-	// so the set is built lazily from the earlier candidates.
-	var seen map[sdk.Tx]struct{}
-	// A stale tx at an evicted key must neither replay the sequence nor be redirected.
-	var evictedKeys map[poolKey]struct{}
-	markKey := func(key poolKey) {
-		if !key.valid() {
-			return
-		}
-		if evictedKeys == nil {
-			evictedKeys = make(map[poolKey]struct{})
-		}
-		evictedKeys[key] = struct{}{}
-	}
-	for i, tx := range candidates {
-		var key poolKey
-		if a.guardRecheckTx(&tx, func() {
+	// Each recheck consumes its key's nonce, so a second one at that key would fail and evict the pooled tx.
+	done := make(map[poolKey]struct{}, len(candidates))
+	for _, tx := range candidates {
+		a.guardRecheckTx(&tx, func() {
 			bz, _, err := EncodeTx(a.encCache, a.txEncoder, tx)
 			if err != nil {
 				return
 			}
-			key = a.keyOf(tx) // outside the gate; a redirect keeps the key
+			key := a.keyOf(tx) // outside the gate; a redirect keeps the key
 			a.gate.lock()
 			defer a.gate.unlock() // a recovered panic must not leave the gate held
 			// A tx replaced since the snapshot is rechecked as its replacement, since the pool removes by
 			// key; one removed since still replays the sequence but has nothing to evict.
 			pooled := true
 			cur, found, known := a.pooledAtKey(key)
-			if known && cur != tx {
+			replaced := known && cur != tx
+			if replaced {
 				a.encCache.Evict(tx)
 				pooled = found
-				if _, stale := evictedKeys[key]; stale {
-					return
-				}
-				if found {
-					if seen == nil {
-						seen = make(map[sdk.Tx]struct{}, i+1)
-						for _, prev := range candidates[:i] {
-							seen[prev] = struct{}{}
-						}
-					}
-					tx = cur
-					if bz, _, err = EncodeTx(a.encCache, a.txEncoder, tx); err != nil {
-						return
-					}
-				}
 			}
-			if seen != nil {
-				if _, dup := seen[tx]; dup {
+			if _, dup := done[key]; dup {
+				return
+			}
+			if key.valid() {
+				done[key] = struct{}{}
+			}
+			if replaced && found {
+				tx = cur
+				if bz, _, err = EncodeTx(a.encCache, a.txEncoder, tx); err != nil {
 					return
 				}
-				seen[tx] = struct{}{}
 			}
 			_, _, _, err = a.runner.RunTx(sdk.ExecModeReCheck, bz, tx, -1, nil, nil)
 			if err != nil && pooled {
 				// baseapp removes tx only on an ante failure; gate still held, so the key is unchanged.
 				a.evict(tx, true)
 				evicted++
-				markKey(key)
 			}
-		}) {
-			markKey(key)
-		}
+		})
 	}
 	if evicted > 0 {
 		telemetry.IncrCounter(evicted, "cronos", "mempool", "recheck", "evicted")
