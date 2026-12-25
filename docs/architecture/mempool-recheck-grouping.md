@@ -17,6 +17,8 @@ Lock order: `recheckMu > exec.gate > stagingMu`.
 ### Groups
 
 `groupCandidates` buckets candidates by first signer and sorts each group by nonce.
+Signers that share a tx (multi-signer, or a multi-sender batch eth tx) go in one group,
+interleaved in candidate order, so the shared tx runs after a co-signer's lower nonces.
 `maxRecheckBatch` caps work per cycle, but only between groups. Overflow groups carry
 whole into `deferred`, and their senders are re-staged, because a fee bump changes tx
 identity and would drop out of the carry.
@@ -46,8 +48,8 @@ carries across chunks, since an admission between them can move the nonce.
 Cascade is off for a group that isn't the signer's whole ascending-nonce view:
 
 - unknown signer;
-- a co-signer of a multi-signer tx (that tx can fill a nonce from another group);
-- a sender of a batch eth tx (the EVM signer adapter reports only the first nonce);
+- signers of a multi-signer tx (the group holds several signers' nonces);
+- senders of a batch eth tx (the EVM signer adapter reports only the first nonce);
 - an unordered tx, or a duplicate nonce;
 - a tx dropped while grouping (encode error or panic).
 
@@ -55,6 +57,8 @@ A non-nonce failure, or a panic in `RunTx` or eviction, never starts a cascade.
 
 ## Residuals
 
+- A shared tx is still evicted if the pool orders it before a co-signer's lower nonce, or
+  if that co-signer has no other reason to be rechecked this cycle.
 - A same-sender admission can still land between chunks or groups, so recheck stays
   timing-dependent there. After a gap, each later chunk spends one `RunTx` per candidate.
 - `PriorityNonceMempool.Remove` matches by `(sender, nonce)`, so evicting a stale

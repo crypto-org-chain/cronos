@@ -1,0 +1,141 @@
+package mempool
+
+import (
+	"strconv"
+	"testing"
+
+	abci "github.com/cometbft/cometbft/abci/types"
+	"github.com/stretchr/testify/suite"
+
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	sdkmempool "github.com/cosmos/cosmos-sdk/types/mempool"
+)
+
+// allSignersRunner checks and advances every signer's sequence, not only the first signer's.
+type allSignersRunner struct {
+	signer fakeSigner
+	next   map[string]uint64
+}
+
+func (r *allSignersRunner) RunTx(_ sdk.ExecMode, _ []byte, tx sdk.Tx, _ int, _ storetypes.MultiStore, _ map[string]any) (sdk.GasInfo, *sdk.Result, []abci.Event, error) {
+	sigs := r.signer.m[tx]
+	for _, sig := range sigs {
+		if r.next[sig.Signer.String()] != sig.Sequence {
+			return sdk.GasInfo{}, nil, nil, sdkerrors.ErrWrongSequence
+		}
+	}
+	for _, sig := range sigs {
+		r.next[sig.Signer.String()]++
+	}
+	return sdk.GasInfo{}, &sdk.Result{}, nil, nil
+}
+
+type LinkedSignersTestSuite struct {
+	suite.Suite
+}
+
+func TestLinkedSignersTestSuite(t *testing.T) {
+	suite.Run(t, new(LinkedSignersTestSuite))
+}
+
+func (s *LinkedSignersTestSuite) TestRecheckOrder() {
+	alice, bob, carol, dave := sdk.AccAddress("alice"), sdk.AccAddress("bob"), sdk.AccAddress("carol"), sdk.AccAddress("dave")
+	at := sdkmempool.NewSignerData
+	type signers = []sdkmempool.SignerData
+
+	testCases := []struct {
+		name  string
+		txs   []signers // highest priority first
+		carry []int     // txs carried over from the last cycle, in this order
+		want  []int     // txs still pooled
+	}{
+		{
+			name: "shared tx after the co-signer's lower nonce",
+			txs:  []signers{{at(alice, 0)}, {at(bob, 0)}, {at(alice, 1), at(bob, 1)}},
+			want: []int{0, 1, 2},
+		},
+		{
+			name: "signers linked through a third one",
+			txs: []signers{
+				{at(alice, 0)},
+				{at(bob, 0)},
+				{at(carol, 0)},
+				{at(alice, 1), at(bob, 1)},
+				{at(bob, 2), at(carol, 1)},
+				{at(alice, 2), at(carol, 2)},
+			},
+			want: []int{0, 1, 2, 3, 4, 5},
+		},
+		{
+			name:  "carry out of nonce order",
+			txs:   []signers{{at(alice, 0)}, {at(alice, 1)}, {at(bob, 0)}, {at(alice, 2), at(bob, 1)}},
+			carry: []int{1, 0, 2, 3},
+			want:  []int{0, 1, 2, 3},
+		},
+		{
+			name: "a failure leaves the other signers' txs",
+			txs:  []signers{{at(alice, 5)}, {at(bob, 0)}, {at(alice, 6), at(bob, 1)}, {at(dave, 0)}},
+			want: []int{1, 3},
+		},
+	}
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			f := newRecheckFixture()
+			f.a.exec.runner = &allSignersRunner{signer: f.signer, next: map[string]uint64{}}
+			txs := make([]sdk.Tx, len(tc.txs))
+			staged := map[string]struct{}{}
+			for i, sigs := range tc.txs {
+				tx := &ptrTx{id: i}
+				f.signer.m[tx] = sigs
+				ctx := sdk.Context{}.WithPriority(int64(len(tc.txs) - i))
+				s.Require().NoError(f.pool.Insert(ctx, tx, sdkmempool.InsertOption{}))
+				f.enc.Set(tx, []byte(strconv.Itoa(i)))
+				txs[i] = tx
+				for _, sig := range sigs {
+					staged[sig.Signer.String()] = struct{}{}
+				}
+			}
+			for _, i := range tc.carry {
+				f.a.sched.deferred = append(f.a.sched.deferred, txs[i])
+			}
+			f.a.sched.recheckSenders = staged
+
+			f.a.RecheckTxs()
+
+			var got []int
+			for i, tx := range txs {
+				if poolHas(f.pool, tx) {
+					got = append(got, i)
+				}
+			}
+			s.Require().Equal(tc.want, got)
+		})
+	}
+}
+
+func (s *LinkedSignersTestSuite) TestUnlinkedGroupsStayApart() {
+	alice, bob, carol, dave := sdk.AccAddress("alice"), sdk.AccAddress("bob"), sdk.AccAddress("carol"), sdk.AccAddress("dave")
+	f := newRecheckFixture()
+	groups := f.a.sched.groupCandidates([]sdk.Tx{
+		f.insert(1, carol, 0),
+		f.insert(2, alice, 0, bob),
+		f.insert(3, dave, 0),
+		f.insert(4, bob, 1),
+		f.insert(5, carol, 1),
+	})
+
+	ids := make([][]int, len(groups))
+	cascadable := make([]bool, len(groups))
+	for i, g := range groups {
+		cascadable[i] = g.cascadable
+		for _, tx := range candidateTxs(g.txs) {
+			ptr, ok := tx.(*ptrTx)
+			s.Require().True(ok)
+			ids[i] = append(ids[i], ptr.id)
+		}
+	}
+	s.Require().Equal([][]int{{1, 5}, {2, 4}, {3}}, ids)
+	s.Require().Equal([]bool{true, false, true}, cascadable)
+}

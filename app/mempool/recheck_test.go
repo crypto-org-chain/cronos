@@ -1302,7 +1302,6 @@ func TestGroupCandidates_CascadeGuards(t *testing.T) {
 	alice, bob := sdk.AccAddress("alice"), sdk.AccAddress("bob")
 	ethAlice, ethBob := common.Address{0xa1}, common.Address{0xb0}
 	ethAliceKey := sdk.AccAddress(ethAlice.Bytes()).String()
-	ethBobKey := sdk.AccAddress(ethBob.Bytes()).String()
 
 	testCases := []struct {
 		name           string
@@ -1333,11 +1332,11 @@ func TestGroupCandidates_CascadeGuards(t *testing.T) {
 		{
 			// Alice's own group [3, 5] looks clean with a gap at 4, but the
 			// bob-keyed tx also carries alice at nonce 4 and would fill it.
-			name: "multi-signer tx disables the co-signer's group",
+			name: "multi-signer tx merges the co-signer's group without cascade",
 			malleate: func(_ *testing.T, f *recheckFixture) []sdk.Tx {
 				return []sdk.Tx{f.insert(1, alice, 3), f.insert(2, alice, 5), f.insert(3, bob, 4, alice)}
 			},
-			wantCascadable: map[string]bool{alice.String(): false, bob.String(): false},
+			wantCascadable: map[string]bool{bob.String(): false},
 		},
 		{
 			name: "same-sender batch eth tx disables its group",
@@ -1353,7 +1352,7 @@ func TestGroupCandidates_CascadeGuards(t *testing.T) {
 		{
 			// The adapter keys the batch on alice only, so bob's nonce 3 is
 			// advanced from outside bob's group.
-			name: "multi-sender batch eth tx disables the co-sender's group",
+			name: "multi-sender batch eth tx merges the co-sender's group without cascade",
 			malleate: func(_ *testing.T, f *recheckFixture) []sdk.Tx {
 				batch := ethBatch([]common.Address{ethAlice, ethBob}, []uint64{5, 3})
 				b4, b6 := newEthTx(ethBob, 4), newEthTx(ethBob, 6)
@@ -1362,7 +1361,7 @@ func TestGroupCandidates_CascadeGuards(t *testing.T) {
 				f.addEth(b6, ethBob, 6, "b6")
 				return []sdk.Tx{batch, b4, b6}
 			},
-			wantCascadable: map[string]bool{ethAliceKey: false, ethBobKey: false},
+			wantCascadable: map[string]bool{ethAliceKey: false},
 		},
 		{
 			// ChooseNonce keys an unordered tx by timeout and its seq is 0, so
@@ -1429,7 +1428,7 @@ func TestGroupCandidates_CascadeGuards(t *testing.T) {
 				t.Fatalf("expected %d groups, got %d", len(tc.wantCascadable), len(groups))
 			}
 			for _, g := range groups {
-				if want := tc.wantCascadable[g.key]; g.cascadable != want {
+				if want, ok := tc.wantCascadable[g.key]; !ok || g.cascadable != want {
 					t.Fatalf("group %s: cascadable=%v, want %v", g.key, g.cascadable, want)
 				}
 			}

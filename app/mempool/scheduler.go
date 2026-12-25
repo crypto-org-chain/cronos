@@ -375,9 +375,10 @@ type recheckCandidate struct {
 	seq uint64
 }
 
-// recheckGroup holds one signer's candidates sorted by seq. cascadable is false
-// unless they are that signer's whole ascending-nonce view, since the cascade
-// rule assumes the next expected nonce is lastOK+1.
+// recheckGroup holds one signer's candidates sorted by seq, or those of linked
+// signers (see mergeLinked). cascadable is false unless they are one signer's
+// whole ascending-nonce view, since the cascade rule assumes the next expected
+// nonce is lastOK+1.
 type recheckGroup struct {
 	key        string
 	txs        []recheckCandidate
@@ -413,25 +414,14 @@ func (s *recheckScheduler) runRecheck(groups []recheckGroup, commitSeq uint64) {
 
 // groupCandidates buckets candidates by first signer, the one the pool orders
 // by, keeping first-appearance (priority) order across groups for
-// capRecheckGroups. Each group is sorted by seq since the carry can arrive out
-// of order. Encoding happens here, outside the gate.
+// capRecheckGroups. Each signer's txs are sorted by seq since the carry can
+// arrive out of order, then linked signers' groups are merged. Encoding happens
+// here, outside the gate.
 func (s *recheckScheduler) groupCandidates(candidates []sdk.Tx) []recheckGroup {
 	var groups []recheckGroup
 	index := make(map[string]int)
-	// coSigned: a multi-signer tx can fill a co-signer's nonce from another group,
-	// and a batch eth tx reports only its first nonce, so neither gap is provable.
-	var coSigned map[string]struct{}
-	markCoSigned := func(signers []string) {
-		if len(signers) == 0 {
-			return
-		}
-		if coSigned == nil {
-			coSigned = make(map[string]struct{})
-		}
-		for _, sg := range signers {
-			coSigned[sg] = struct{}{}
-		}
-	}
+	order := make([]int, 0, len(candidates)) // group index of each grouped tx
+	links := make(signerLinks)
 	for _, tx := range candidates {
 		var g *recheckGroup
 		evictedPoison := s.guardRecheckTx(tx, func() {
@@ -444,9 +434,9 @@ func (s *recheckScheduler) groupCandidates(candidates []sdk.Tx) []recheckGroup {
 			}
 			g = &groups[gi]
 			if multiSigner {
-				markCoSigned(s.signers(tx))
+				links.join(s.signers(tx))
 			}
-			markCoSigned(batchEthSenders(tx))
+			links.join(batchEthSenders(tx))
 			if unordered, ok := tx.(sdk.TxWithUnordered); ok && unordered.GetUnordered() {
 				g.cascadable = false // keyed by timeout, not sequence
 			}
@@ -456,6 +446,7 @@ func (s *recheckScheduler) groupCandidates(candidates []sdk.Tx) []recheckGroup {
 				return
 			}
 			g.txs = append(g.txs, recheckCandidate{tx: tx, bz: bz, seq: seq})
+			order = append(order, gi)
 		})
 		if evictedPoison && g != nil {
 			g.cascadable = false // a dropped tx may fill a gap
@@ -463,9 +454,6 @@ func (s *recheckScheduler) groupCandidates(candidates []sdk.Tx) []recheckGroup {
 	}
 	for i := range groups {
 		g := &groups[i]
-		if _, ok := coSigned[g.key]; ok {
-			g.cascadable = false
-		}
 		slices.SortStableFunc(g.txs, func(a, b recheckCandidate) int {
 			return cmp.Compare(a.seq, b.seq)
 		})
@@ -477,7 +465,58 @@ func (s *recheckScheduler) groupCandidates(candidates []sdk.Tx) []recheckGroup {
 			}
 		}
 	}
-	return groups
+	return mergeLinked(groups, order, links)
+}
+
+// signerLinks is a union-find over the signers that share a tx, which advances
+// a nonce outside its own first-signer group.
+type signerLinks map[string]string
+
+func (l signerLinks) join(signers []string) {
+	for _, sg := range signers {
+		if _, ok := l[sg]; !ok {
+			l[sg] = sg
+		}
+		l[l.root(sg)] = l.root(signers[0])
+	}
+}
+
+func (l signerLinks) root(signer string) string {
+	for l[signer] != signer {
+		l[signer] = l[l[signer]]
+		signer = l[signer]
+	}
+	return signer
+}
+
+// mergeLinked joins linked signers' groups, interleaved in candidate order: run
+// one after the other, a shared tx could run before a co-signer's lower nonce
+// and be evicted. No gap is provable in a merged group, as it holds several
+// signers' nonces and a batch eth tx reports only its first.
+func mergeLinked(groups []recheckGroup, order []int, links signerLinks) []recheckGroup {
+	if len(links) == 0 {
+		return groups
+	}
+	merged := make([]recheckGroup, 0, len(groups))
+	index := make(map[string]int, len(groups))
+	next := make([]int, len(groups))
+	for _, gi := range order {
+		g := groups[gi]
+		key := g.key
+		_, linked := links[key]
+		if linked {
+			key = links.root(key)
+		}
+		mi, seen := index[key]
+		if !seen {
+			mi = len(merged)
+			index[key] = mi
+			merged = append(merged, recheckGroup{key: key, cascadable: g.cascadable && !linked})
+		}
+		merged[mi].txs = append(merged[mi].txs, g.txs[next[gi]])
+		next[gi]++
+	}
+	return merged
 }
 
 // batchEthSenders returns each MsgEthereumTx sender of a batch eth tx, nil otherwise.
@@ -506,7 +545,7 @@ const recheckChunkSize = 64
 // steady admission load can't starve recheck.
 const recheckYieldBudget = time.Millisecond
 
-// runGroup re-validates one signer's candidates in bounded chunks, so a deep
+// runGroup re-validates a group's candidates in bounded chunks, so a deep
 // queue can't hold the gate indefinitely. A same-sender admission may land
 // between chunks; a Commit stops the group, re-staging the candidates left
 // (counted by restaged).
