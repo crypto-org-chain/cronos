@@ -173,6 +173,12 @@ func (s *ReplaceNonceTestSuite) TestFloodRecheck() {
 			[]int64{20e9, 10e9},
 		},
 		{
+			"replacement admitted after a later nonce",
+			func() [][]byte { return [][]byte{s.sign(0, 10e9), s.sign(1, 10e9), s.sign(0, 20e9)} },
+			[]uint32{replacedCode, 0, 0},
+			[]int64{20e9, 10e9},
+		},
+		{
 			"tx replaced twice",
 			func() [][]byte { return [][]byte{s.sign(0, 10e9), s.sign(0, 20e9), s.sign(0, 40e9)} },
 			[]uint32{replacedCode, replacedCode, 0},
@@ -212,4 +218,18 @@ func (s *ReplaceNonceTestSuite) TestFloodRecheck() {
 			}
 		})
 	}
+}
+
+func (s *ReplaceNonceTestSuite) TestFloodRecheckEveryBlock() {
+	s.setup(minimalOptionsMap{cronos.FlagMempoolType: ""})
+	tx := s.sign(0, 10e9)
+	s.admit(tx)
+
+	s.block()
+	code, log := s.checkTx(tx, abci.CheckTxType_Recheck)
+	s.Require().Equal(abci.CodeTypeOK, code, log)
+
+	s.block(tx)
+	code, _ = s.checkTx(tx, abci.CheckTxType_Recheck)
+	s.Require().NotEqual(abci.CodeTypeOK, code)
 }

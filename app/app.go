@@ -319,6 +319,9 @@ type App struct {
 
 	mempoolManager *cronosmempool.Manager
 
+	// floodRechecker is non-nil only for a flood mempool that replaces txs at pending nonces.
+	floodRechecker *cronosmempool.FloodRechecker
+
 	senderCache *cache.SenderCache
 
 	// unsafe to set for validator, used for testing
@@ -500,7 +503,8 @@ func New(
 	// Without recheck a stale pooled tx would let the ante admit a used nonce. The pool itself still
 	// replaces a tx whose nonce the ante accepts, or an underpriced one could never be bumped.
 	txPool := ethTxPool(mpool, disableTxReplacement || !recheckEnabled)
-	logger.Info("Tx replacement", "enabled", !disableTxReplacement, "pending_nonce", txPool != nil)
+	_, hasPool := mpool.(mempool.TxLookupMempool)
+	logger.Info("Tx replacement", "enabled", hasPool && !disableTxReplacement, "at_pending_nonce", txPool != nil)
 	blockProposalHandler := NewProposalHandler(activeDecoder, identity, addressCodec)
 	chainId := cast.ToString(appOpts.Get(flags.FlagChainID))
 	mempoolType := cast.ToString(appOpts.Get(FlagMempoolType))
@@ -523,6 +527,7 @@ func New(
 	// Set inside the closure below, assigned to the App after construction;
 	// non-nil only for mempool.type=app.
 	var mempoolManager *cronosmempool.Manager
+	var floodRechecker *cronosmempool.FloodRechecker // set the same way, for a flood mempool with txPool
 	// Set inside the closure below, only when mempool.type=app has the encoder
 	// cache enabled (the fast PrepareProposal path); nil otherwise.
 	var ppHandler *MempoolProposalHandler
@@ -596,7 +601,8 @@ func New(
 				ppHandler.SetMempoolManager(manager)
 			}
 		} else if txPool != nil {
-			app.SetCheckTxHandler(cronosmempool.NewFloodCheckTxHandler(txPool, signerExtractor, activeDecoder, logger.With("module", "app-mempool"), app.Trace()))
+			floodRechecker = cronosmempool.NewFloodRechecker(txPool, signerExtractor, activeDecoder, txConfig.TxEncoder(), logger.With("module", "app-mempool"), app.Trace())
+			app.SetCheckTxHandler(floodRechecker.CheckTxHandler())
 		}
 	})
 
@@ -640,6 +646,7 @@ func New(
 		okeys:                okeys,
 		blockProposalHandler: blockProposalHandler,
 		mempoolManager:       mempoolManager,
+		floodRechecker:       floodRechecker,
 		senderCache:          senderCache,
 		dummyCheckTx:         cast.ToBool(appOpts.Get(FlagUnsafeDummyCheckTx)),
 	}
@@ -1555,6 +1562,9 @@ func (app *App) Commit() (*abci.ResponseCommit, error) {
 
 	if app.mempoolManager != nil {
 		app.mempoolManager.TriggerRecheck()
+	}
+	if app.floodRechecker != nil {
+		app.floodRechecker.Reset()
 	}
 	return resp, nil
 }

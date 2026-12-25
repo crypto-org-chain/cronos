@@ -3,6 +3,7 @@ package mempool
 import (
 	abci "github.com/cometbft/cometbft/abci/types"
 	ethermintante "github.com/evmos/ethermint/ante"
+	evmtypes "github.com/evmos/ethermint/x/evm/types"
 
 	"cosmossdk.io/log/v2"
 
@@ -11,44 +12,107 @@ import (
 	sdkmempool "github.com/cosmos/cosmos-sdk/types/mempool"
 )
 
-// NewFloodCheckTxHandler is the default CheckTx, except that a recheck drops a replaced tx before the ante:
-// CometBFT still holds that tx, and its ante would take the nonce its replacement needs.
-func NewFloodCheckTxHandler(pool ethermintante.TxPool, signer sdkmempool.SignerExtractionAdapter, decode sdk.TxDecoder, logger log.Logger, trace bool) sdk.CheckTxHandler {
-	return func(runTx sdk.RunTx, req *abci.RequestCheckTx) (resp *abci.ResponseCheckTx, _ error) {
-		defer func() {
-			if r := recover(); r != nil {
-				resp = sdkerrors.ResponseCheckTxWithEvents(recoveredPanic(logger, panicPathCheckTx, r, "tx", txHash(req.Tx)), 0, 0, nil, trace)
-			}
-		}()
+type recheckedTx struct {
+	tx   sdk.Tx
+	resp *abci.ResponseCheckTx
+}
 
-		var tx sdk.Tx // nil makes runTx decode
-		if req.Type == abci.CheckTxType_Recheck {
-			var err error
-			if tx, err = decode(req.Tx); err != nil {
-				return sdkerrors.ResponseCheckTxWithEvents(sdkerrors.ErrTxDecode.Wrap(err.Error()), 0, 0, nil, trace), nil
-			}
-			if replacedInPool(pool, signer, tx) {
-				return sdkerrors.ResponseCheckTxWithEvents(sdkmempool.ErrTxReplacement, 0, 0, nil, trace), nil
-			}
-		}
-		gasInfo, result, anteEvents, err := runTx(req.Tx, tx)
-		return checkTxResponse(gasInfo, result, anteEvents, err, trace), nil
+// FloodRechecker rechecks each pool key once per block. CometBFT keeps replaced txs and rechecks in
+// admission order, so the first tx at a key rechecks the pooled one: later nonces depend on it.
+type FloodRechecker struct {
+	pool    ethermintante.TxPool
+	signer  sdkmempool.SignerExtractionAdapter
+	decoder sdk.TxDecoder
+	encoder sdk.TxEncoder
+	logger  log.Logger
+	trace   bool
+
+	// done needs no lock: CometBFT commits and rechecks in one goroutine, under its mempool lock.
+	done map[poolKey]recheckedTx
+}
+
+func NewFloodRechecker(
+	pool ethermintante.TxPool,
+	signer sdkmempool.SignerExtractionAdapter,
+	decoder sdk.TxDecoder,
+	encoder sdk.TxEncoder,
+	logger log.Logger,
+	trace bool,
+) *FloodRechecker {
+	return &FloodRechecker{
+		pool:    pool,
+		signer:  signer,
+		decoder: decoder,
+		encoder: encoder,
+		logger:  logger,
+		trace:   trace,
+		done:    make(map[poolKey]recheckedTx),
 	}
 }
 
-// replacedInPool reports whether the pool holds another tx at an eth tx's key; only eth txs are replaceable.
-func replacedInPool(pool ethermintante.TxPool, signer sdkmempool.SignerExtractionAdapter, tx sdk.Tx) bool {
+// Reset must run on every commit, before the block's recheck.
+func (r *FloodRechecker) Reset() { clear(r.done) }
+
+func (r *FloodRechecker) CheckTxHandler() sdk.CheckTxHandler {
+	return func(runTx sdk.RunTx, req *abci.RequestCheckTx) (resp *abci.ResponseCheckTx, _ error) {
+		defer func() {
+			if p := recover(); p != nil {
+				resp = r.errResponse(recoveredPanic(r.logger, panicPathCheckTx, p, "tx", txHash(req.Tx)))
+			}
+		}()
+
+		if req.Type == abci.CheckTxType_Recheck {
+			return r.recheck(runTx, req.Tx), nil
+		}
+		return r.run(runTx, req.Tx, nil), nil // nil makes runTx decode
+	}
+}
+
+func (r *FloodRechecker) recheck(runTx sdk.RunTx, bz []byte) *abci.ResponseCheckTx {
+	tx, err := r.decoder(bz)
+	if err != nil {
+		return r.errResponse(sdkerrors.ErrTxDecode.Wrap(err.Error()))
+	}
+	key := r.replaceableKey(tx)
+	if !key.valid() {
+		return r.run(runTx, bz, tx)
+	}
+
+	checked, ok := r.done[key]
+	if !ok {
+		checked.tx = tx
+		if pooled, found := r.pool.GetTx(key.sender, key.nonce); found && !sameEthTxs(pooled, tx) {
+			checked.tx = pooled
+			if bz, err = r.encoder(pooled); err != nil {
+				return r.errResponse(err)
+			}
+		}
+		checked.resp = r.run(runTx, bz, checked.tx)
+		r.done[key] = checked
+	}
+	if !sameEthTxs(checked.tx, tx) {
+		return r.errResponse(sdkmempool.ErrTxReplacement)
+	}
+	return checked.resp
+}
+
+// replaceableKey is the zero key for a non-eth tx, which the pool never replaces.
+func (r *FloodRechecker) replaceableKey(tx sdk.Tx) poolKey {
 	msgs := tx.GetMsgs()
 	if len(msgs) == 0 {
-		return false
+		return poolKey{}
 	}
-	if _, ok := ethTxHash(msgs[0]); !ok {
-		return false
+	if _, ok := msgs[0].(*evmtypes.MsgEthereumTx); !ok {
+		return poolKey{}
 	}
-	key := poolKeyOf(signer, tx)
-	if !key.valid() {
-		return false
-	}
-	pooled, ok := pool.GetTx(key.sender, key.nonce)
-	return ok && !sameEthTxs(pooled, tx)
+	return poolKeyOf(r.signer, tx)
+}
+
+func (r *FloodRechecker) run(runTx sdk.RunTx, bz []byte, tx sdk.Tx) *abci.ResponseCheckTx {
+	gasInfo, result, anteEvents, err := runTx(bz, tx)
+	return checkTxResponse(gasInfo, result, anteEvents, err, r.trace)
+}
+
+func (r *FloodRechecker) errResponse(err error) *abci.ResponseCheckTx {
+	return sdkerrors.ResponseCheckTxWithEvents(err, 0, 0, nil, r.trace)
 }
