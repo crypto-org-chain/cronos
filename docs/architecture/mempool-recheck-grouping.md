@@ -5,10 +5,10 @@ Covers items 3–5 of [#2109](https://github.com/crypto-org-chain/cronos/issues/
 
 ## Why not a branched store
 
-An earlier draft ran admission and recheck on a mempool-owned `CacheMultiStore`. It was
-dropped: both still shared one nonce view under one lock, and `BaseApp.Simulate` runs on
-`checkState`, so simulating a pipelined cosmos tx failed wrong-sequence. `checkState`
-stays the single pending-nonce view.
+`checkState` is the single pending-nonce view. Running admission and recheck on a
+mempool-owned `CacheMultiStore` would still share one nonce view under one lock, and
+`BaseApp.Simulate` runs on `checkState`, so simulating a pipelined cosmos tx would fail
+wrong-sequence.
 
 ## Design
 

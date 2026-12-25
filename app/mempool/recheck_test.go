@@ -11,6 +11,7 @@ import (
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/stretchr/testify/require"
 
 	errorsmod "cosmossdk.io/errors"
 
@@ -1587,9 +1588,8 @@ func TestRunGroup_QueuedAdmissionRunsBetweenChunks(t *testing.T) {
 			f.runner.mu.Unlock()
 			f.a.exec.gate.unlock()
 		}()
-		for f.a.exec.gate.waiting.Load() == 0 {
-			time.Sleep(time.Microsecond)
-		}
+		require.Eventually(t, func() bool { return f.a.exec.gate.waiting.Load() == 1 }, gateWait, time.Millisecond,
+			"the admission must queue during chunk 1")
 	}
 
 	f.a.sched.runGroup(f.a.sched.groupCandidates(txs)[0], 0)
@@ -1792,7 +1792,8 @@ func TestRecheckTxs_DrainsOnlyUnderTheGate(t *testing.T) {
 		f.a.sched.RecheckTxs()
 		close(done)
 	}()
-	time.Sleep(20 * time.Millisecond)
+	require.Eventually(t, func() bool { return f.a.exec.gate.waiting.Load() == 1 }, gateWait, time.Millisecond,
+		"the recheck must wait for the gate")
 	f.a.sched.stagingMu.Lock()
 	_, staged := f.a.sched.recheckSenders[bob]
 	f.a.sched.stagingMu.Unlock()

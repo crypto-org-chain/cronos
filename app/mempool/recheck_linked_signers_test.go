@@ -48,6 +48,7 @@ func (s *LinkedSignersTestSuite) TestRecheckOrder() {
 
 	testCases := []struct {
 		name  string
+		nonce uint64    // every signer's next nonce
 		txs   []signers // highest priority first
 		carry []int     // txs carried over from the last cycle, in this order
 		want  []int     // txs still pooled
@@ -110,6 +111,17 @@ func (s *LinkedSignersTestSuite) TestRecheckOrder() {
 			want: []int{0, 1, 2, 3, 4},
 		},
 		{
+			name: "shared tx that closes a cycle goes after a signer's own txs",
+			txs:  []signers{{at(bob, 1), at(alice, 0)}, {at(alice, 1)}, {at(alice, 0)}, {at(bob, 0), at(alice, 1)}},
+			want: []int{1, 2},
+		},
+		{
+			name:  "shared tx in a cycle with a stale one goes after a signer's own tx",
+			nonce: 1,
+			txs:   []signers{{at(alice, 0), at(bob, 5)}, {at(alice, 1), at(bob, 1)}, {at(bob, 1)}},
+			want:  []int{2},
+		},
+		{
 			name: "own tx goes before a shared one at the same nonce",
 			txs:  []signers{{at(alice, 0), at(bob, 1)}, {at(bob, 0)}, {at(bob, 1)}, {at(bob, 2)}},
 			want: []int{1, 2, 3},
@@ -128,7 +140,11 @@ func (s *LinkedSignersTestSuite) TestRecheckOrder() {
 	for _, tc := range testCases {
 		s.Run(tc.name, func() {
 			f := newRecheckFixture()
-			f.a.exec.runner = &allSignersRunner{signer: f.signer, next: map[string]uint64{}}
+			next := map[string]uint64{}
+			for _, signer := range []sdk.AccAddress{alice, bob, carol, dave} {
+				next[signer.String()] = tc.nonce
+			}
+			f.a.exec.runner = &allSignersRunner{signer: f.signer, next: next}
 			txs := make([]sdk.Tx, len(tc.txs))
 			staged := map[string]struct{}{}
 			for i, sigs := range tc.txs {
