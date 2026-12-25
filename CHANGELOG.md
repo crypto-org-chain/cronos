@@ -2,9 +2,12 @@
 
 ## UNRELEASED
 
-### State Machine Breaking
+### Improvements
 
 * [#2239](https://github.com/crypto-org-chain/cronos/pull/2239) refactor(mempool): look up pooled txs for eth tx replacement instead of the ante nonce cache.
+
+### State Machine Breaking
+
 * [#2263](https://github.com/crypto-org-chain/cronos/pull/2263) feat!: upgrade to cosmos-sdk v0.55 and add the v1.9 upgrade handler.
 
 ### Client Breaking
