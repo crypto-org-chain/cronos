@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	abci "github.com/cometbft/cometbft/abci/types"
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/suite"
 
 	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
@@ -75,6 +76,27 @@ func (s *LinkedSignersTestSuite) TestRecheckOrder() {
 			want:  []int{0, 1, 2, 3},
 		},
 		{
+			name: "shared txs ahead of their co-signer's lower nonces",
+			txs: []signers{
+				{at(alice, 0), at(carol, 0)},
+				{at(carol, 1)},
+				{at(carol, 2), at(alice, 2)},
+				{at(alice, 1)},
+				{at(carol, 3)},
+			},
+			want: []int{0, 1, 2, 3, 4},
+		},
+		{
+			name: "txs that wait on each other",
+			txs: []signers{
+				{at(alice, 1), at(bob, 2)},
+				{at(bob, 1), at(alice, 2)},
+				{at(alice, 0)},
+				{at(bob, 0)},
+			},
+			want: []int{2, 3},
+		},
+		{
 			name: "a failure leaves the other signers' txs",
 			txs:  []signers{{at(alice, 5)}, {at(bob, 0)}, {at(alice, 6), at(bob, 1)}, {at(dave, 0)}},
 			want: []int{1, 3},
@@ -126,16 +148,89 @@ func (s *LinkedSignersTestSuite) TestUnlinkedGroupsStayApart() {
 		f.insert(5, carol, 1),
 	})
 
-	ids := make([][]int, len(groups))
 	cascadable := make([]bool, len(groups))
 	for i, g := range groups {
 		cascadable[i] = g.cascadable
+	}
+	s.Require().Equal([][]int{{1, 5}, {2, 4}, {3}}, s.groupIDs(groups))
+	s.Require().Equal([]bool{true, false, true}, cascadable)
+}
+
+func (s *LinkedSignersTestSuite) groupIDs(groups []recheckGroup) [][]int {
+	ids := make([][]int, len(groups))
+	for i, g := range groups {
 		for _, tx := range candidateTxs(g.txs) {
 			ptr, ok := tx.(*ptrTx)
 			s.Require().True(ok)
 			ids[i] = append(ids[i], ptr.id)
 		}
 	}
-	s.Require().Equal([][]int{{1, 5}, {2, 4}, {3}}, ids)
-	s.Require().Equal([]bool{true, false, true}, cascadable)
+	return ids
+}
+
+func (s *LinkedSignersTestSuite) TestCapKeepsLinkedGroupWhole() {
+	alice, bob, carol := sdk.AccAddress("alice"), sdk.AccAddress("bob"), sdk.AccAddress("carol")
+	testCases := []struct {
+		name  string
+		order []int
+		run   [][]int
+		carry []int
+	}{
+		{"first group runs whole", []int{1, 2, 3, 4}, [][]int{{1, 2, 3}}, []int{4}},
+		{"later group is carried whole", []int{4, 1, 2, 3}, [][]int{{4}}, []int{1, 2, 3}},
+	}
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			f := newRecheckFixture()
+			txs := map[int]sdk.Tx{
+				1: f.insert(1, alice, 0),
+				2: f.insert(2, bob, 0),
+				3: f.insert(3, alice, 1, bob),
+				4: f.insert(4, carol, 0),
+			}
+			f.signer.m[txs[3]] = []sdkmempool.SignerData{sdkmempool.NewSignerData(alice, 1), sdkmempool.NewSignerData(bob, 1)}
+			candidates := make([]sdk.Tx, len(tc.order))
+			for i, id := range tc.order {
+				candidates[i] = txs[id]
+			}
+			f.a.sched.maxRecheckBatch = 2
+
+			groups := f.a.sched.capRecheckGroups(f.a.sched.groupCandidates(candidates))
+			s.Require().Equal(tc.run, s.groupIDs(groups))
+
+			carry := f.a.sched.groupCandidates(f.a.sched.deferred)
+			s.Require().Len(carry, 1)
+			s.Require().Equal([][]int{tc.carry}, s.groupIDs(carry))
+		})
+	}
+}
+
+func (s *LinkedSignersTestSuite) TestDroppedTxStaysOutOfLinkedGroup() {
+	alice, bob := sdk.AccAddress("alice"), sdk.AccAddress("bob")
+	f := newRecheckFixture()
+	first, dropped, shared := f.insert(1, bob, 0), f.insert(2, bob, 1), f.insert(3, alice, 0, bob)
+	f.a.exec.txEncoder = func(tx sdk.Tx) ([]byte, error) {
+		if tx == dropped {
+			return nil, sdkerrors.ErrTxDecode
+		}
+		return []byte("tx"), nil
+	}
+
+	groups := f.a.sched.groupCandidates([]sdk.Tx{first, dropped, shared})
+
+	s.Require().Equal([][]int{{1, 3}}, s.groupIDs(groups))
+	s.Require().False(groups[0].cascadable)
+}
+
+func (s *LinkedSignersTestSuite) TestBatchEthTxAfterCoSendersLowerNonce() {
+	alice, bob := common.Address{0xa1}, common.Address{0xb0}
+	f := newRecheckFixture()
+	batch, lower := ethBatch([]common.Address{alice, bob}, []uint64{0, 1}), newEthTx(bob, 0)
+	f.addEth(batch, alice, 0, "batch")
+	f.addEth(lower, bob, 0, "bob-0")
+
+	groups := f.a.sched.groupCandidates([]sdk.Tx{batch, lower})
+
+	s.Require().Len(groups, 1)
+	s.Require().Equal([]sdk.Tx{lower, batch}, candidateTxs(groups[0].txs))
 }

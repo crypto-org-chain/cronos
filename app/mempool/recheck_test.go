@@ -1439,7 +1439,7 @@ func TestGroupCandidates_CascadeGuards(t *testing.T) {
 	}
 }
 
-func TestSigners_BatchEthTxIncludesCoSenders(t *testing.T) {
+func TestNonces_BatchEthTxIncludesCoSenders(t *testing.T) {
 	alice, bob := common.Address{0xa1}, common.Address{0xb0}
 	aliceKey := sdk.AccAddress(alice.Bytes()).String()
 	bobKey := sdk.AccAddress(bob.Bytes()).String()
@@ -1447,19 +1447,19 @@ func TestSigners_BatchEthTxIncludesCoSenders(t *testing.T) {
 	testCases := []struct {
 		name string
 		tx   sdk.Tx
-		want []string
+		want []signerNonce
 	}{
-		{"single eth msg", newEthTx(alice, 5), []string{aliceKey}},
-		{"same-sender batch dedups", ethBatch([]common.Address{alice, alice}, []uint64{5, 6}), []string{aliceKey}},
-		{"multi-sender batch adds co-sender", ethBatch([]common.Address{alice, bob}, []uint64{5, 3}), []string{aliceKey, bobKey}},
+		{"single eth msg", newEthTx(alice, 5), []signerNonce{{aliceKey, 5}}},
+		{"same-sender batch", ethBatch([]common.Address{alice, alice}, []uint64{5, 6}), []signerNonce{{aliceKey, 5}, {aliceKey, 6}}},
+		{"multi-sender batch", ethBatch([]common.Address{alice, bob}, []uint64{5, 3}), []signerNonce{{aliceKey, 5}, {bobKey, 3}}},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRecheckFixture()
 			f.addEth(tc.tx, alice, 5, "tx")
-			if got := f.a.sched.signers(tc.tx); !slices.Equal(got, tc.want) {
-				t.Fatalf("signers = %v, want %v", got, tc.want)
+			if got := f.a.sched.nonces(tc.tx); !slices.Equal(got, tc.want) {
+				t.Fatalf("nonces = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -1856,9 +1856,9 @@ func TestRunGroup_CascadeStopsAtChunkBoundary(t *testing.T) {
 	}
 }
 
-func TestSigners_NilSignerNoPanic(t *testing.T) {
+func TestNonces_NilSignerNoPanic(t *testing.T) {
 	s := &recheckScheduler{}
-	if got := s.signers(&ptrTx{id: 1}); got != nil {
-		t.Fatalf("expected nil signers with a nil extractor, got %v", got)
+	if got := s.nonces(&ptrTx{id: 1}); got != nil {
+		t.Fatalf("expected nil nonces with a nil extractor, got %v", got)
 	}
 }

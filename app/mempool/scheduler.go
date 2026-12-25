@@ -28,7 +28,7 @@ type recheckScheduler struct {
 	// signer must key every pooled tx by the same address strings as the pool's adapter.
 	signer sdkmempool.SignerExtractionAdapter
 	// maxRecheckBatch softly caps RunTx(ReCheck) calls per cycle, splitting only
-	// between signer groups. 0 = unlimited.
+	// between groups (see recheckGroup). 0 = unlimited.
 	maxRecheckBatch int
 	// stagingMu guards the staging fields, apart from the gate so FinalizeBlock
 	// staging never waits on a recheck chunk.
@@ -88,8 +88,8 @@ func (s *recheckScheduler) decodedSignerSet(txs [][]byte) map[string]struct{} {
 }
 
 func (s *recheckScheduler) addSigners(senders map[string]struct{}, tx sdk.Tx) {
-	for _, sg := range s.signers(tx) {
-		senders[sg] = struct{}{}
+	for _, n := range s.nonces(tx) {
+		senders[n.signer] = struct{}{}
 	}
 }
 
@@ -268,13 +268,13 @@ func (s *recheckScheduler) selectTxs(snapshot []sdk.Tx, work stagedWork) []sdk.T
 		if len(recheckSenders) == 0 {
 			continue
 		}
-		var sigs []string
-		if s.guardRecheckTx(tx, func() { sigs = s.signers(tx) }) {
+		var nonces []signerNonce
+		if s.guardRecheckTx(tx, func() { nonces = s.nonces(tx) }) {
 			delete(deferredLive, tx) // evicted, so don't recheck it as carry
 			continue
 		}
-		for _, sg := range sigs {
-			if _, ok := recheckSenders[sg]; ok {
+		for _, n := range nonces {
+			if _, ok := recheckSenders[n.signer]; ok {
 				candidates = append(candidates, tx)
 				break
 			}
@@ -304,13 +304,10 @@ func (s *recheckScheduler) selectTxs(snapshot []sdk.Tx, work stagedWork) []sdk.T
 func (s *recheckScheduler) evictForRecheck(tx sdk.Tx, evictedSet map[sdk.Tx]struct{}, recheckSenders map[string]struct{}) (map[sdk.Tx]struct{}, map[string]struct{}) {
 	s.evict(tx)
 	evictedSet = markEvicted(evictedSet, tx)
-	sigs := s.signers(tx)
-	if len(sigs) > 0 && recheckSenders == nil {
+	if recheckSenders == nil {
 		recheckSenders = make(map[string]struct{})
 	}
-	for _, sg := range sigs {
-		recheckSenders[sg] = struct{}{}
-	}
+	s.addSigners(recheckSenders, tx)
 	return evictedSet, recheckSenders
 }
 
@@ -368,11 +365,19 @@ func (s *recheckScheduler) capRecheckGroups(groups []recheckGroup) []recheckGrou
 	return groups
 }
 
-// recheckCandidate keeps the signer nonce, which tells a gap from a stale nonce.
+// recheckCandidate keeps the first signer's nonce, which tells a gap from a
+// stale nonce. nonces is set only if tx takes more than that one.
 type recheckCandidate struct {
-	tx  sdk.Tx
-	bz  []byte
-	seq uint64
+	tx     sdk.Tx
+	bz     []byte
+	seq    uint64
+	nonces []signerNonce
+}
+
+// signerNonce is a nonce that a tx takes from signer.
+type signerNonce struct {
+	signer string
+	seq    uint64
 }
 
 // recheckGroup holds one signer's candidates sorted by seq, or those of linked
@@ -420,23 +425,27 @@ func (s *recheckScheduler) runRecheck(groups []recheckGroup, commitSeq uint64) {
 func (s *recheckScheduler) groupCandidates(candidates []sdk.Tx) []recheckGroup {
 	var groups []recheckGroup
 	index := make(map[string]int)
-	order := make([]int, 0, len(candidates)) // group index of each grouped tx
 	links := make(signerLinks)
 	for _, tx := range candidates {
 		var g *recheckGroup
 		evictedPoison := s.guardRecheckTx(tx, func() {
-			key, seq, known, multiSigner := s.firstSigner(tx)
-			gi, seen := index[key]
+			nonces := s.nonces(tx)
+			var first signerNonce
+			if len(nonces) > 0 {
+				first = nonces[0]
+			}
+			gi, seen := index[first.signer]
 			if !seen {
-				groups = append(groups, recheckGroup{key: key, cascadable: known})
+				groups = append(groups, recheckGroup{key: first.signer, cascadable: len(nonces) > 0})
 				gi = len(groups) - 1
-				index[key] = gi
+				index[first.signer] = gi
 			}
 			g = &groups[gi]
-			if multiSigner {
-				links.join(s.signers(tx))
+			if len(nonces) > 1 {
+				links.join(nonces)
+			} else {
+				nonces = nil
 			}
-			links.join(batchEthSenders(tx))
 			if unordered, ok := tx.(sdk.TxWithUnordered); ok && unordered.GetUnordered() {
 				g.cascadable = false // keyed by timeout, not sequence
 			}
@@ -445,8 +454,7 @@ func (s *recheckScheduler) groupCandidates(candidates []sdk.Tx) []recheckGroup {
 				g.cascadable = false // a dropped tx may fill a gap
 				return
 			}
-			g.txs = append(g.txs, recheckCandidate{tx: tx, bz: bz, seq: seq})
-			order = append(order, gi)
+			g.txs = append(g.txs, recheckCandidate{tx: tx, bz: bz, seq: first.seq, nonces: nonces})
 		})
 		if evictedPoison && g != nil {
 			g.cascadable = false // a dropped tx may fill a gap
@@ -465,19 +473,18 @@ func (s *recheckScheduler) groupCandidates(candidates []sdk.Tx) []recheckGroup {
 			}
 		}
 	}
-	return mergeLinked(groups, order, links)
+	return mergeLinked(groups, links)
 }
 
-// signerLinks is a union-find over the signers that share a tx, which advances
-// a nonce outside its own first-signer group.
+// signerLinks is a union-find over the signers of txs that take several nonces.
 type signerLinks map[string]string
 
-func (l signerLinks) join(signers []string) {
-	for _, sg := range signers {
-		if _, ok := l[sg]; !ok {
-			l[sg] = sg
+func (l signerLinks) join(nonces []signerNonce) {
+	for _, n := range nonces {
+		if _, ok := l[n.signer]; !ok {
+			l[n.signer] = n.signer
 		}
-		l[l.root(sg)] = l.root(signers[0])
+		l[l.root(n.signer)] = l.root(nonces[0].signer)
 	}
 }
 
@@ -489,52 +496,79 @@ func (l signerLinks) root(signer string) string {
 	return signer
 }
 
-// mergeLinked joins linked signers' groups, interleaved in candidate order: run
-// one after the other, a shared tx could run before a co-signer's lower nonce
-// and be evicted. No gap is provable in a merged group, as it holds several
-// signers' nonces and a batch eth tx reports only its first.
-func mergeLinked(groups []recheckGroup, order []int, links signerLinks) []recheckGroup {
+// mergeLinked joins linked signers' groups, so a shared tx runs after its
+// co-signers' lower nonces instead of being evicted. A merged group never
+// cascades: it holds several signers' nonces.
+func mergeLinked(groups []recheckGroup, links signerLinks) []recheckGroup {
 	if len(links) == 0 {
 		return groups
 	}
 	merged := make([]recheckGroup, 0, len(groups))
-	index := make(map[string]int, len(groups))
-	next := make([]int, len(groups))
-	for _, gi := range order {
-		g := groups[gi]
-		key := g.key
-		_, linked := links[key]
-		if linked {
-			key = links.root(key)
+	index := make(map[string]int)
+	for _, g := range groups {
+		if _, linked := links[g.key]; !linked {
+			merged = append(merged, g)
+			continue
 		}
-		mi, seen := index[key]
+		root := links.root(g.key)
+		mi, seen := index[root]
 		if !seen {
 			mi = len(merged)
-			index[key] = mi
-			merged = append(merged, recheckGroup{key: key, cascadable: g.cascadable && !linked})
+			index[root] = mi
+			merged = append(merged, recheckGroup{key: root})
 		}
-		merged[mi].txs = append(merged[mi].txs, g.txs[next[gi]])
-		next[gi]++
+		for _, c := range g.txs {
+			if c.nonces == nil {
+				c.nonces = []signerNonce{{signer: g.key, seq: c.seq}}
+			}
+			merged[mi].txs = append(merged[mi].txs, c)
+		}
+	}
+	for _, mi := range index {
+		merged[mi].txs = sortByNonces(merged[mi].txs)
 	}
 	return merged
 }
 
-// batchEthSenders returns each MsgEthereumTx sender of a batch eth tx, nil otherwise.
-func batchEthSenders(tx sdk.Tx) []string {
-	msgs := tx.GetMsgs()
-	if len(msgs) < 2 {
-		return nil
+// sortByNonces moves each tx's lower nonces, of any of its signers, ahead of it
+// and keeps the order otherwise. Txs that wait on each other can't all pass, so
+// their order is arbitrary.
+func sortByNonces(txs []recheckCandidate) []recheckCandidate {
+	type entry struct {
+		seq uint64
+		tx  int
 	}
-	var senders []string
-	for _, msg := range msgs {
-		if m, ok := msg.(*evmtypes.MsgEthereumTx); ok {
-			senders = append(senders, m.GetFrom().String())
+	pending := make(map[string][]entry)
+	for i, c := range txs {
+		for _, n := range c.nonces {
+			pending[n.signer] = append(pending[n.signer], entry{seq: n.seq, tx: i})
 		}
 	}
-	if len(senders) < 2 {
-		return nil
+	for _, entries := range pending {
+		slices.SortStableFunc(entries, func(a, b entry) int { return cmp.Compare(a.seq, b.seq) })
 	}
-	return senders
+
+	sorted := make([]recheckCandidate, 0, len(txs))
+	visited := make([]bool, len(txs))
+	var visit func(i int)
+	visit = func(i int) {
+		if visited[i] {
+			return
+		}
+		visited[i] = true
+		for _, n := range txs[i].nonces {
+			for len(pending[n.signer]) > 0 && pending[n.signer][0].seq < n.seq {
+				lower := pending[n.signer][0]
+				pending[n.signer] = pending[n.signer][1:]
+				visit(lower.tx)
+			}
+		}
+		sorted = append(sorted, txs[i])
+	}
+	for i := range txs {
+		visit(i)
+	}
+	return sorted
 }
 
 // recheckChunkSize bounds one gate hold (~1.4ms at ~22µs per RunTx) for
@@ -691,32 +725,32 @@ func (s *recheckScheduler) evictAnteCache(tx sdk.Tx) {
 	}
 }
 
-// firstSigner returns the signer the pool orders by, its nonce, and whether tx has co-signers.
-func (s *recheckScheduler) firstSigner(tx sdk.Tx) (key string, seq uint64, known, multiSigner bool) {
-	sigs := s.allSigners(tx)
-	if len(sigs) == 0 {
-		return "", 0, false, false
-	}
-	return sigs[0].Signer.String(), sigs[0].Sequence, true, len(sigs) > 1
-}
-
-// signers returns every account tx advances a nonce for, including the batch
-// eth senders the EVM signer adapter leaves out.
-func (s *recheckScheduler) signers(tx sdk.Tx) []string {
+// nonces returns every nonce tx takes, first the one the pool orders by. The EVM
+// signer adapter reports only a batch eth tx's first message, so the messages are
+// read here.
+func (s *recheckScheduler) nonces(tx sdk.Tx) []signerNonce {
 	sigs := s.allSigners(tx)
 	if len(sigs) == 0 {
 		return nil
 	}
-	keys := make([]string, len(sigs))
+	nonces := make([]signerNonce, len(sigs))
 	for i, sg := range sigs {
-		keys[i] = sg.Signer.String()
+		nonces[i] = signerNonce{signer: sg.Signer.String(), seq: sg.Sequence}
 	}
-	for _, sender := range batchEthSenders(tx) {
-		if !slices.Contains(keys, sender) {
-			keys = append(keys, sender)
+	msgs := tx.GetMsgs()
+	if len(msgs) < 2 {
+		return nonces
+	}
+	for i, msg := range msgs {
+		ethMsg, ok := msg.(*evmtypes.MsgEthereumTx)
+		if !ok || i == 0 {
+			continue
+		}
+		if ethTx := ethMsg.AsTransaction(); ethTx != nil {
+			nonces = append(nonces, signerNonce{signer: ethMsg.GetFrom().String(), seq: ethTx.Nonce()})
 		}
 	}
-	return keys
+	return nonces
 }
 
 // allSigners is nil on a missing extractor or a lookup error.
