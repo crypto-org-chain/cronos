@@ -4,7 +4,7 @@
 
 ### State Machine Breaking
 
-* [#0000](https://github.com/crypto-org-chain/cronos/pull/0000) fix(app)!: require eth txs to use the canonical cosmos tx encoding.
+* [#2307](https://github.com/crypto-org-chain/cronos/pull/2307) fix(app)!: require eth txs to use the canonical cosmos tx encoding.
 * [#2263](https://github.com/crypto-org-chain/cronos/pull/2263) feat!: upgrade to cosmos-sdk v0.55 and add the v1.9 upgrade handler.
 
 ### Client Breaking
