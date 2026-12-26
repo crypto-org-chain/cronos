@@ -67,6 +67,7 @@ type EvmKeeper interface {
 	GetBaseFee(ctx sdk.Context, ethCfg *params.ChainConfig) *big.Int
 	DeductTxCostsFromUserBalance(ctx sdk.Context, fees sdk.Coins, from common.Address) error
 	ChainID() *big.Int
+	ProcessParentBlockHash(ctx sdk.Context)
 }
 
 // CronosKeeper defines the interface for cronos keeper

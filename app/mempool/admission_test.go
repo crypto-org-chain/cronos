@@ -623,14 +623,14 @@ func TestAppInsertTx_AcceptsAndRejects(t *testing.T) {
 				b.SetUnordered(true)
 				b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
 			},
-			expectLog: "Unordered should be false",
+			expectLog: "eth tx is not canonically encoded",
 		},
 		{
 			name: "wrapper sets TimeoutTimestamp",
 			editWrapper: func(b client.TxBuilder) {
 				b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
 			},
-			expectLog: "TimeoutTimestamp should be nil",
+			expectLog: "eth tx is not canonically encoded",
 		},
 	}
 

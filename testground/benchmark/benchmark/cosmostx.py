@@ -12,6 +12,9 @@ def build_any(type_url: str, msg: Optional[ProtoEntity] = None) -> ProtoAny:
     value = b""
     if msg is not None:
         value = msg.SerializeToString()
+    # cprotobuf encodes an assigned empty field, the canonical encoding omits it.
+    if not value:
+        return ProtoAny(type_url=type_url)
     return ProtoAny(type_url=type_url, value=value)
 
 
