@@ -87,11 +87,8 @@ func (suite *KeeperTestSuite) TestReplayBlockParentHash() {
 	const parent = int64(1)
 	parentHash := common.HexToHash("0x01")
 	evmKeeper := suite.app.EvmKeeper
-	for _, p := range evmtypes.DefaultPreinstalls {
-		if common.HexToAddress(p.Address) == ethparams.HistoryStorageAddress {
-			suite.Require().NoError(evmKeeper.AddPreinstalls(suite.ctx, []evmtypes.Preinstall{p}))
-		}
-	}
+	suite.Require().NoError(evmKeeper.AddPreinstalls(suite.ctx, evmtypes.DefaultPreinstalls))
+	suite.Require().True(evmKeeper.GetAccount(suite.ctx, ethparams.HistoryStorageAddress).IsContract())
 
 	key, err := ethcrypto.GenerateKey()
 	suite.Require().NoError(err)

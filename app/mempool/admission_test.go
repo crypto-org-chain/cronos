@@ -600,6 +600,8 @@ func finalizeDuplicate(t *testing.T, f *admissionFixture, bz []byte) {
 	}
 }
 
+const notCanonicalLog = "eth tx is not canonically encoded"
+
 func TestAppInsertTx_AcceptsAndRejects(t *testing.T) {
 	tampered := common.Address{0x9}
 	testCases := []struct {
@@ -623,14 +625,19 @@ func TestAppInsertTx_AcceptsAndRejects(t *testing.T) {
 				b.SetUnordered(true)
 				b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
 			},
-			expectLog: "eth tx is not canonically encoded",
+			expectLog: notCanonicalLog,
 		},
 		{
 			name: "wrapper sets TimeoutTimestamp",
 			editWrapper: func(b client.TxBuilder) {
 				b.SetTimeoutTimestamp(time.Now().Add(time.Minute))
 			},
-			expectLog: "eth tx is not canonically encoded",
+			expectLog: notCanonicalLog,
+		},
+		{
+			name:        "wrapper sets Memo",
+			editWrapper: func(b client.TxBuilder) { b.SetMemo("memo") },
+			expectLog:   notCanonicalLog,
 		},
 	}
 
@@ -718,15 +725,15 @@ func (f *admissionFixture) signBankSendWithoutPubKey(tb testing.TB, acc *testAcc
 	return bz
 }
 
-func (f *admissionFixture) finalizeTx(tb testing.TB, bz []byte) *abci.ExecTxResult {
+func (f *admissionFixture) finalizeTxs(tb testing.TB, txs ...[]byte) []*abci.ExecTxResult {
 	tb.Helper()
-	req := &abci.RequestFinalizeBlock{Height: 2, ProposerAddress: f.consAddress, Txs: [][]byte{bz}}
+	req := &abci.RequestFinalizeBlock{Height: 2, ProposerAddress: f.consAddress, Txs: txs}
 	var resp *abci.ResponseFinalizeBlock
 	var err error
 	require.NotPanics(tb, func() { resp, err = f.app.FinalizeBlock(req) })
 	require.NoError(tb, err)
-	require.Len(tb, resp.TxResults, 1)
-	return resp.TxResults[0]
+	require.Len(tb, resp.TxResults, len(txs))
+	return resp.TxResults
 }
 
 // Only the app mempool rechecks itself; under flood, CometBFT rechecks each pooled tx.
@@ -781,7 +788,7 @@ func TestFinalizeBlockTxWithoutPubKey(t *testing.T) {
 					require.Equal(t, 1, f.app.Mempool().CountTx())
 				}
 
-				res := f.finalizeTx(t, blockTx)
+				res := f.finalizeTxs(t, blockTx)[0]
 				require.Equal(t, abci.CodeTypeOK, res.Code, res.Log)
 				_, err = f.app.Commit()
 				require.NoError(t, err)
@@ -793,6 +800,24 @@ func TestFinalizeBlockTxWithoutPubKey(t *testing.T) {
 				require.Zero(t, f.app.Mempool().CountTx())
 			})
 		}
+	}
+}
+
+func TestFinalizeBlockEthTxEncoding(t *testing.T) {
+	for _, executor := range blockExecutors {
+		t.Run(executor, func(t *testing.T) {
+			f := setupAdmissionAppWithOpts(t, 1, minimalOptionsMap{server.FlagBlockExecutor: executor})
+			acc := &f.accounts[0]
+			withMemo := f.signTransferWrapped(t, acc, nil, func(b client.TxBuilder) { b.SetMemo("memo") })
+			acc.Nonce = 0
+			canonical := f.signTransfer(t, acc, nil)
+
+			// The second tx reuses the nonce, so it only passes if the first one left the account untouched.
+			res := f.finalizeTxs(t, withMemo, canonical)
+			require.Equal(t, sdkerrors.ErrInvalidRequest.ABCICode(), res[0].Code, res[0].Log)
+			require.Contains(t, res[0].Log, notCanonicalLog)
+			require.Equal(t, abci.CodeTypeOK, res[1].Code, res[1].Log)
+		})
 	}
 }
 
