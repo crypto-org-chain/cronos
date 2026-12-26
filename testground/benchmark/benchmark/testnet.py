@@ -59,7 +59,7 @@ def fund(json_rpc, rpc, batch_size, start, end):
                 )
             )
             nonce += 1
-        raw = build_cosmos_tx(*txs, msg_version="1.3", evm_denom=TESTNET_EVM_DENOM)
+        raw = build_cosmos_tx(*txs, evm_denom=TESTNET_EVM_DENOM)
         rsp = requests.post(
             rpc, json=json_rpc_send_body(raw, method="broadcast_tx_sync")
         ).json()
@@ -96,8 +96,7 @@ def check(json_rpc, start, end):
 @click.option("--nonce", default=0)
 @click.option("--batch-size", default=1)
 @click.option("--tx-type", default="simple-transfer")
-@click.option("--msg-version", default="1.3")
-def gen_txs(start, end, num_txs, nonce, batch_size, tx_type, msg_version):
+def gen_txs(start, end, num_txs, nonce, batch_size, tx_type):
     num_accounts = end - start + 1
     txs = gen(
         GLOBAL_SEQ,
@@ -107,7 +106,6 @@ def gen_txs(start, end, num_txs, nonce, batch_size, tx_type, msg_version):
         batch_size,
         start_account=start,
         nonce=nonce,
-        msg_version=msg_version,
         tx_options={"gas_price": GAS_PRICE, "chain_id": CHAIN_ID},
         evm_denom=TESTNET_EVM_DENOM,
     )
