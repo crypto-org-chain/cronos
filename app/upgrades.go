@@ -115,6 +115,7 @@ func (app *App) blockHashHistoryGap(ctx sdk.Context) error {
 		return fmt.Errorf("history_serve_window %d must be at least header_hash_num %d", window, evmParams.HeaderHashNum)
 	}
 	// Contract-only read: GetHeaderHash's legacy-store fallback would hide a gap.
+	// The v1.8 binary stored each hash within its own block, so the parent's is there before this block's BeginBlock.
 	upgradeHeight := uint64(ctx.BlockHeight())
 	for i := uint64(1); i <= evmParams.HeaderHashNum && i < upgradeHeight; i++ {
 		h := upgradeHeight - i

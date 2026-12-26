@@ -218,7 +218,7 @@ def build_cosmos_tx(*txs: EthTx, msg_version="1.4", evm_denom=DEFAULT_DENOM) -> 
     )
     auth_info = cosmostx.AuthInfo(
         fee=cosmostx.Fee(
-            amount=[cosmostx.Coin(denom=evm_denom, amount=str(fee))],
+            amount=[cosmostx.Coin(denom=evm_denom, amount=str(fee))] if fee else [],
             gas_limit=gas,
         )
     )
