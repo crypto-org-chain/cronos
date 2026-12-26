@@ -395,7 +395,7 @@ replace (
 	github.com/ethereum/go-ethereum => github.com/crypto-org-chain/go-ethereum v1.10.20-0.20261029080720-43022f1730ed
 
 	// crypto-org-chain/ethermint#1198, move back to develop once it is merged
-	github.com/evmos/ethermint => github.com/crypto-org-chain/ethermint v0.24.1-0.20261226031012-a76c0f88b05b
+	github.com/evmos/ethermint => github.com/crypto-org-chain/ethermint v0.24.1-0.20261226131659-fc50e4af07ba
 
 	github.com/syndtr/goleveldb => github.com/syndtr/goleveldb v1.0.1-0.20210819022825-2ae1ddf74ef7
 )
