@@ -32,7 +32,8 @@ jobs:
         run: |
           # Known unfixable vulns can be appended here (space-separated GO-IDs).
           # GO-2025-3443 is a legacy allowlisted entry. Any other GO-ID fails the job.
-          ALLOWED="GO-2025-3443"
+          # GO-2026-5932: x/crypto/openpgp has no fix; only the cosmos-sdk key armor code imports it, and upstream allowlists it too; remove once the fork drops openpgp.
+          ALLOWED="GO-2025-3443 GO-2026-5932"
 
           # pipefail alone keeps only the last failing status, which would let a failed report write pass as findings
           set +e
