@@ -72,9 +72,11 @@ func testHeaderHash(h int64) common.Hash {
 	return common.BigToHash(big.NewInt(h + 1))
 }
 
+// setHeaderHashes leaves each hash in the EIP-2935 contract when it is deployed, or in the legacy store otherwise.
 func (s *UpgradeTestSuite) setHeaderHashes(from, to int64) {
 	for h := from; h <= to; h++ {
 		s.app.EvmKeeper.SetHeaderHash(s.ctx.WithBlockHeight(h).WithHeaderHash(testHeaderHash(h).Bytes()))
+		s.app.EvmKeeper.ProcessParentBlockHash(s.ctx.WithBlockHeight(h + 1))
 	}
 }
 
@@ -100,22 +102,21 @@ func (s *UpgradeTestSuite) TestHistoricalEntries() {
 			},
 		},
 		{
-			// The upgrade block's own hash then takes the slot of the oldest height BLOCKHASH serves.
-			name: "history_serve_window equal to header_hash_num",
+			name: "history_serve_window one below header_hash_num",
 			malleate: func() {
 				s.deployHistoryContract()
 				params := s.app.EvmKeeper.GetParams(s.ctx)
-				params.HistoryServeWindow = params.HeaderHashNum
+				params.HistoryServeWindow = params.HeaderHashNum - 1
 				s.Require().NoError(s.app.EvmKeeper.SetParams(s.ctx, params))
 				s.setHeaderHashes(upgradeTestHeight-headerHashNum, upgradeTestHeight-1)
 			},
 		},
 		{
-			name: "history_serve_window one above header_hash_num",
+			name: "history_serve_window equal to header_hash_num",
 			malleate: func() {
 				s.deployHistoryContract()
 				params := s.app.EvmKeeper.GetParams(s.ctx)
-				params.HistoryServeWindow = params.HeaderHashNum + 1
+				params.HistoryServeWindow = params.HeaderHashNum
 				s.Require().NoError(s.app.EvmKeeper.SetParams(s.ctx, params))
 				s.setHeaderHashes(upgradeTestHeight-headerHashNum, upgradeTestHeight-1)
 			},
@@ -170,10 +171,10 @@ func (s *UpgradeTestSuite) TestHistoricalEntries() {
 				return
 			}
 			s.Require().Zero(params.HistoricalEntries)
-			// BeginBlock writes the upgrade block's own hash after the handler runs.
+			// The next block moves the upgrade block's own hash into the contract.
 			s.setHeaderHashes(upgradeTestHeight, upgradeTestHeight)
-			getHash := s.app.EvmKeeper.GetHashFn(s.ctx, uint64(headerHashNum))
-			for h := upgradeTestHeight - headerHashNum; h < upgradeTestHeight; h++ {
+			getHash := s.app.EvmKeeper.GetHashFn(s.ctx.WithBlockHeight(upgradeTestHeight+1), uint64(headerHashNum))
+			for h := upgradeTestHeight + 1 - headerHashNum; h <= upgradeTestHeight; h++ {
 				s.Require().Equal(testHeaderHash(h), getHash(uint64(h)), "BLOCKHASH(%d)", h)
 			}
 		})

@@ -110,11 +110,12 @@ func (app *App) blockHashHistoryGap(ctx sdk.Context) error {
 		return errors.New("EIP-2935 history storage contract not deployed")
 	}
 	evmParams := app.EvmKeeper.GetParams(ctx)
-	// Strictly greater: each block's hash overwrites the slot one window back, so an equal window would drop the oldest of those heights.
-	if window := evmParams.EffectiveHistoryServeWindow(); window <= evmParams.HeaderHashNum {
-		return fmt.Errorf("history_serve_window %d must exceed header_hash_num %d", window, evmParams.HeaderHashNum)
+	// A block's hash is stored at the start of the next block, so header_hash_num slots keep every served height.
+	if window := evmParams.EffectiveHistoryServeWindow(); window < evmParams.HeaderHashNum {
+		return fmt.Errorf("history_serve_window %d must be at least header_hash_num %d", window, evmParams.HeaderHashNum)
 	}
 	// Contract-only read: GetHeaderHash's legacy-store fallback would hide a gap.
+	// The v1.8 binary stored each hash within its own block, so the parent's is there before this block's BeginBlock.
 	upgradeHeight := uint64(ctx.BlockHeight())
 	for i := uint64(1); i <= evmParams.HeaderHashNum && i < upgradeHeight; i++ {
 		h := upgradeHeight - i

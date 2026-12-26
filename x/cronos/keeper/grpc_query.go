@@ -135,6 +135,9 @@ func (k Keeper) ReplayBlock(goCtx context.Context, req *types.ReplayBlockRequest
 		cumulativeGas += gas
 	}
 
+	// The replay runs on the parent block's state, which may hold the parent hash outside the EIP-2935 contract.
+	k.evmKeeper.ProcessParentBlockHash(ctx)
+
 	// we assume the message executions are successful, they are filtered in json-rpc api
 	for _, msg := range req.Msgs {
 		// abort if the caller is already gone
