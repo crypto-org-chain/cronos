@@ -1,8 +1,6 @@
 import asyncio
-import functools
 from collections import defaultdict
 
-import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -13,11 +11,17 @@ from .transaction import EthTx, build_cosmos_tx, gen, send
 NUM_ACCOUNTS = 3
 NUM_TXS = 3
 MSGS_PER_TX = 2
-CLIENT_TIMEOUT = 2
+REQUEST_TIMEOUT = 2
+MAX_RESENDS = 2
 
 ACCEPTED = {"result": {"code": 0, "log": ""}}
 ALREADY_SEEN = {"error": {"message": "Internal error", "data": "tx already seen"}}
+IN_CACHE = {
+    "error": {"message": "Internal error", "data": "tx already exists in cache"}
+}
+RPC_ERROR = {"error": {"message": "Internal error", "data": "context canceled"}}
 NODE_BUSY = {"result": {"code": 32000, "log": "too many in-flight RPC txs"}}
+MEMPOOL_FULL = {"result": {"code": 1, "log": "internal error"}}
 NO_FUNDS = {"result": {"code": 5, "log": "insufficient funds"}}
 NONCE_TOO_HIGH = {
     "result": {"code": 3, "log": "invalid nonce; got 2, expected 0: invalid sequence"}
@@ -65,7 +69,7 @@ class FakeNode:
         if reply is DISCONNECT:
             request.transport.close()
         if reply is HANG:
-            await asyncio.sleep(2 * CLIENT_TIMEOUT)
+            await asyncio.sleep(2 * REQUEST_TIMEOUT)
         return web.json_response(reply)
 
 
@@ -103,33 +107,35 @@ def test_send_keeps_account_order(batch_size, msg_version):
 
 @pytest.mark.parametrize("batch_size", [500, 4])
 @pytest.mark.parametrize(
-    "replies, first_account, first_account_sent",
+    "replies, times_received, first_account_sent",
     [
-        pytest.param([DISCONNECT], [0, 1, 1, 2], 3, id="request lost"),
-        pytest.param(
-            [DISCONNECT] + [ALREADY_SEEN] * 9, [0, 1, 1, 2], 3, id="reply lost"
-        ),
-        pytest.param([HANG] + [ALREADY_SEEN] * 9, [0, 1, 1, 2], 3, id="reply timeout"),
-        pytest.param([NODE_BUSY], [0, 1, 1, 2], 3, id="node busy"),
-        pytest.param(
-            [NONCE_TOO_HIGH, ALREADY_SEEN], [0, 1, 1, 1, 2], 3, id="nonce too high"
-        ),
-        pytest.param([NONCE_USED], [0, 1, 2], 3, id="nonce already used"),
-        pytest.param([NONCE_TOO_HIGH] * 9, [0, 1, 1, 1], 1, id="gives up"),
-        pytest.param([NO_FUNDS], [0, 1], 1, id="invalid tx"),
+        pytest.param([DISCONNECT], 2, 3, id="request lost"),
+        pytest.param([DISCONNECT, ALREADY_SEEN], 2, 3, id="reply lost"),
+        pytest.param([DISCONNECT, IN_CACHE], 2, 3, id="reply lost, clist mempool"),
+        pytest.param([HANG, ALREADY_SEEN], 2, 3, id="reply timeout"),
+        pytest.param([DISCONNECT, NONCE_TOO_HIGH], 3, 3, id="lost, then rejected"),
+        pytest.param([RPC_ERROR], 2, 3, id="rpc error"),
+        pytest.param([NODE_BUSY], 2, 3, id="node busy"),
+        pytest.param([MEMPOOL_FULL], 2, 3, id="mempool full"),
+        pytest.param([NONCE_TOO_HIGH], 2, 3, id="nonce too high"),
+        pytest.param([NONCE_USED], 1, 3, id="nonce already used"),
+        pytest.param([NO_FUNDS] * 9, MAX_RESENDS + 1, 1, id="gives up"),
     ],
 )
 def test_send_handles_failure(
-    monkeypatch, batch_size, replies, first_account, first_account_sent
+    monkeypatch, batch_size, replies, times_received, first_account_sent
 ):
-    monkeypatch.setattr(transaction, "RETRY_DELAYS", [0, 0])
-    session = functools.partial(
-        aiohttp.ClientSession, timeout=aiohttp.ClientTimeout(CLIENT_TIMEOUT)
-    )
-    monkeypatch.setattr(transaction.aiohttp, "ClientSession", session)
+    monkeypatch.setattr(transaction, "RESEND_DELAY", 0)
+    monkeypatch.setattr(transaction, "MAX_RESENDS", MAX_RESENDS)
+    monkeypatch.setattr(transaction, "REQUEST_TIMEOUT", REQUEST_TIMEOUT)
 
     received, sent = send_to_fake_node({(0, 1): list(replies)}, batch_size)
-    assert received == {0: first_account, 1: [0, 1, 2], 2: [0, 1, 2]}
+    rest = [2] if first_account_sent == NUM_TXS else []
+    assert received == {
+        0: [0] + [1] * times_received + rest,
+        1: [0, 1, 2],
+        2: [0, 1, 2],
+    }
     assert sent == first_account_sent + 2 * NUM_TXS
 
 

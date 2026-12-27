@@ -50,6 +50,8 @@ DEFAULT_CHAIN_ID = "cronos_777-1"
 # the container must be deployed with the prefixed name
 HOSTNAME_TEMPLATE = "testplan-{index}"
 ECHO_SERVER_PORT = 26659
+# blocks can be empty while any node waits to resend
+MIN_IDLE_TIME = 2 * transaction.RESEND_DELAY
 LOCAL_RPC = "http://127.0.0.1:26657"
 
 
@@ -562,28 +564,19 @@ def do_run(
     consensus_baseline = scrape_consensus_raw(_fetch_prometheus())
 
     if txs:
-        # Send in a background thread so blocks are produced concurrently.
         # Pacing prevents the CheckTx flood that saturates the CPU and starves the
         # consensus goroutine, causing repeated round timeouts at the Propose step.
-        chunk_size = node_cfg.get("send_batch_size", 2000)
-        send_interval = node_cfg.get("send_interval", 0.2)
-
-        def _send_paced():
-            sent = asyncio.run(
-                transaction.send(
-                    txs, batch_size=chunk_size, batch_interval=send_interval
-                )
+        sent = asyncio.run(
+            transaction.send(
+                txs,
+                batch_size=node_cfg.get("send_batch_size", 2000),
+                batch_interval=node_cfg.get("send_interval", 0.2),
             )
-            print("sent", sent, "of", len(txs), "txs")
-
-        sender = threading.Thread(target=_send_paced, daemon=True)
-        sender.start()
+        )
+        print("sent", sent, "of", len(txs), "txs")
 
     # node quit when the chain is idle or halted for a while
     detect_idle_halted(node_cfg["num_idle"], 5)
-
-    if txs:
-        sender.join(timeout=30)
 
     monitor.stop()
     stm_monitor.stop()
@@ -635,41 +628,33 @@ def output_filter(group, group_seq: int):
 
 def detect_idle_halted(idle_blocks: int, interval: int, chain_halt_interval=120):
     """
-    returns if the chain is empty for consecutive idle_blocks, or halted.
+    returns if the chain is idle or halted, counting from the time of the call.
 
     idle_blocks: the number of consecutive empty blocks to check
     interval: poll interval
     chain_halt_interval: the chain is considered halted if no new block for this time
     """
-    last_time = time.time()
-    prev_height = 0
+    prev_height = busy_height = block_height()
+    last_progress = last_busy = time.time()
 
     while True:
-        latest = block_height()
-        if latest > prev_height:
-            prev_height = latest
-            last_time = time.time()
-
-            # detect chain idle if made progress
-            print("current block", latest)
-            for i in range(idle_blocks):
-                height = latest - i
-                if height <= 0:
-                    break
-                if len(block_txs(height)) > 0:
-                    break
-            else:
-                # normal quit means idle
-                return
-
-            # break early means not idle
-            time.sleep(interval)
-            continue
-        else:
-            # detect chain halt if no progress
-            if time.time() - last_time >= chain_halt_interval:
+        time.sleep(interval)
+        latest, now = block_height(), time.time()
+        if latest == prev_height:
+            if now - last_progress >= chain_halt_interval:
                 print(f"chain didn't make progress for {chain_halt_interval} seconds")
                 return
+            continue
+
+        print("current block", latest)
+        for height in range(latest, prev_height, -1):
+            if len(block_txs(height)) > 0:
+                busy_height, last_busy = height, now
+                break
+        prev_height, last_progress = latest, now
+
+        if latest - busy_height >= idle_blocks and now - last_busy >= MIN_IDLE_TIME:
+            return
 
 
 def init_node_local(

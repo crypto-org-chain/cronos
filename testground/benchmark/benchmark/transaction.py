@@ -21,8 +21,10 @@ from .utils import DEFAULT_DENOM, LOCAL_RPC, gen_account, split, split_batch
 GAS_PRICE = 1000000000
 CHAIN_ID = 777
 CONNECTION_POOL_SIZE = 1024
-CODE_TYPE_RETRY = 32000  # abci.CodeTypeRetry
-RETRY_DELAYS = [1, 2, 4] + [5] * 10
+REQUEST_TIMEOUT = 30
+# longer than a node remembers a rejected tx (mempool.check_tx_retry_delay, 5s)
+RESEND_DELAY = 6
+MAX_RESENDS = 10
 TXS_DIR = "txs"
 
 Job = namedtuple(
@@ -253,36 +255,30 @@ def json_rpc_send_body(raw):
     }
 
 
+def node_has_tx(reply) -> bool:
+    if "error" in reply:
+        # a rejected tx is forgotten before it is resent, so the node accepted this one
+        return bool(re.search("tx already (seen|exists in cache)", str(reply["error"])))
+    nonce = re.search(
+        r"invalid nonce; got (\d+), expected (\d+)", reply["result"]["log"]
+    )
+    nonce_used = nonce is not None and int(nonce[1]) < int(nonce[2])
+    return reply["result"]["code"] == 0 or nonce_used
+
+
 async def send_tx(session, raw, rpc) -> bool:
-    """Return whether the node has the tx, after retrying temporary failures."""
-    reply_lost = False
-    for delay in [0, *RETRY_DELAYS]:
+    """Return whether the node has the tx, after resending it for about a minute."""
+    for delay in [0] + [RESEND_DELAY] * MAX_RESENDS:
         await asyncio.sleep(delay)
         try:
             async with session.post(rpc, json=json_rpc_send_body(raw)) as rsp:
-                data = await rsp.json()
+                reply = await rsp.json()
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
-            print("send tx error, will retry,", repr(err))
-            reply_lost = True
+            print("send tx error,", repr(err))
             continue
-
-        if "error" in data:
-            # the lost request got through; if it was rejected, the next tx will fail
-            if reply_lost and "tx already seen" in str(data["error"]):
-                return True
-            print("send tx error, will retry,", data["error"])
-            continue
-
-        code, log = data["result"]["code"], data["result"]["log"]
-        nonce = re.search(r"invalid nonce; got (\d+), expected (\d+)", log)
-        nonce_gap = int(nonce[1]) - int(nonce[2]) if nonce else 0
-        if code == 0 or nonce_gap < 0:
+        if node_has_tx(reply):
             return True
-        # after a block, the node can ignore an account's pending txs until mined
-        if nonce_gap == 0 and code < CODE_TYPE_RETRY:
-            print("tx is invalid, won't retry,", log)
-            return False
-        print("tx is rejected for now, will retry,", log)
+        print("tx is not accepted,", reply)
     return False
 
 
@@ -290,7 +286,6 @@ async def send_in_order(session, txs, rpc) -> int:
     """Return how many txs were sent before one failed."""
     for i, raw in enumerate(txs):
         if not await send_tx(session, raw, rpc):
-            print(f"stop sending from 0x{tx_sender(raw).hex()}")
             return i
     return len(txs)
 
@@ -310,7 +305,9 @@ async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5) -> int:
     """
     connector = aiohttp.TCPConnector(limit=CONNECTION_POOL_SIZE)
     async with aiohttp.ClientSession(
-        connector=connector, json_serialize=ujson.dumps
+        connector=connector,
+        json_serialize=ujson.dumps,
+        timeout=aiohttp.ClientTimeout(REQUEST_TIMEOUT),
     ) as session:
         stopped, total = set(), 0
         for i in range(0, len(txs), batch_size):
@@ -328,6 +325,7 @@ async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5) -> int:
             total += sum(counts)
             for (sender, account_txs), count in zip(by_sender.items(), counts):
                 if count < len(account_txs):
+                    print(f"stop sending from 0x{sender.hex()}")
                     stopped.add(sender)
             if i + batch_size < len(txs) and batch_interval > 0:
                 await asyncio.sleep(batch_interval)
