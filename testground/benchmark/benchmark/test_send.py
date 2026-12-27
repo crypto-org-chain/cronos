@@ -28,8 +28,8 @@ def signed_tx(account, seq: int, msg_version: str) -> str:
     )
 
 
-class SlowNode:
-    """Holds each account's first tx until every account has one in flight."""
+class BarrierNode:
+    """Holds each account's first tx until all accounts have one in flight."""
 
     def __init__(self, txs: dict, failures: int):
         self.txs = txs
@@ -39,9 +39,9 @@ class SlowNode:
         self.accepted = defaultdict(list)
 
     async def broadcast(self, request):
-        account, seq = self.txs[(await request.json())["params"]["tx"]]
-        if account not in self.arrived:
-            self.arrived.add(account)
+        sender, seq = self.txs[(await request.json())["params"]["tx"]]
+        if sender not in self.arrived:
+            self.arrived.add(sender)
             if len(self.arrived) == NUM_ACCOUNTS:
                 self.all_arrived.set()
             try:
@@ -54,7 +54,7 @@ class SlowNode:
             if self.failures > 0:
                 self.failures -= 1
                 return web.json_response({"error": "mempool is full"})
-        self.accepted[account].append(seq)
+        self.accepted[sender].append(seq)
         return web.json_response({"result": {"code": 0, "log": ""}})
 
 
@@ -76,7 +76,7 @@ def test_send_keeps_account_order(batch_size, failures, msg_version):
     }
 
     async def run():
-        node = SlowNode(txs, failures)
+        node = BarrierNode(txs, failures)
         app = web.Application()
         app.router.add_post("/", node.broadcast)
         async with TestServer(app) as server:
