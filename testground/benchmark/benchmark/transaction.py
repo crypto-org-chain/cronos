@@ -204,8 +204,10 @@ def load(datadir: Path, global_seq: int) -> [str]:
 
 def build_cosmos_tx(*txs: EthTx, msg_version="1.4", evm_denom=DEFAULT_DENOM) -> str:
     """
-    return base64 encoded cosmos tx, support batch
+    return base64 encoded cosmos tx, support batch of one sender's txs
     """
+    if len({tx.sender for tx in txs}) != 1:
+        raise ValueError("a cosmos tx must hold eth txs of exactly one sender")
     build_msg = MSG_VERSIONS[msg_version]
     msgs = [build_msg(tx) for tx in txs]
     fee = sum(tx.tx["gas"] * tx.tx["gasPrice"] for tx in txs)
@@ -231,7 +233,7 @@ def build_cosmos_tx(*txs: EthTx, msg_version="1.4", evm_denom=DEFAULT_DENOM) -> 
 
 def tx_sender(tx: str) -> bytes:
     """
-    return the sender of a tx built by build_cosmos_tx, whose msgs share one sender
+    return the sender shared by all msgs of a tx built by build_cosmos_tx
     """
     raw, body, msg = cosmostx.TxRaw(), cosmostx.TxBody(), cosmostx.MsgEthereumTx()
     raw.ParseFromString(base64.b64decode(tx))
@@ -273,7 +275,9 @@ async def send(txs, rpc=LOCAL_RPC, sync=False, batch_size=500, batch_interval=0.
     """Send transactions to the node in rate-limited batches.
 
     Within a batch, accounts send concurrently, but each account sends its txs
-    one by one, because the node rejects a nonce that arrives early.  Pauses
+    one by one, because the node rejects a nonce that arrives early.  Only
+    ``sync`` guarantees the order when the node uses the app mempool, which
+    answers async broadcasts before checking the tx.  Pauses
     ``batch_interval`` seconds between batches.  The pause lets the chain
     produce blocks and drain the mempool between batches, preventing the CheckTx
     flood that overwhelms the proposer and causes repeated consensus round
