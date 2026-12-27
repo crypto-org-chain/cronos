@@ -42,6 +42,6 @@ from .transaction import gen
         ),
     ],
 )
-def test_build_cosmos_tx_is_canonical(count, options, expected):
+def test_gen_builds_canonical_txs(count, options, expected):
     txs = gen(0, 1, count, "simple-transfer", count, tx_options=options)
     assert txs == [expected]

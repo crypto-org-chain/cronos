@@ -49,6 +49,8 @@ import (
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 )
 
+const notCanonicalLog = "eth tx is not canonically encoded"
+
 type testAccount struct {
 	Address common.Address
 	Priv    cryptotypes.PrivKey
@@ -599,8 +601,6 @@ func finalizeDuplicate(t *testing.T, f *admissionFixture, bz []byte) {
 		assert.Equal(t, sdkerrors.ErrInvalidSequence.ABCICode(), resp.TxResults[1].Code, resp.TxResults[1].Log)
 	}
 }
-
-const notCanonicalLog = "eth tx is not canonically encoded"
 
 func TestAppInsertTx_AcceptsAndRejects(t *testing.T) {
 	tampered := common.Address{0x9}
