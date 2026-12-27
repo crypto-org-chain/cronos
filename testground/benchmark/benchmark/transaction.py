@@ -277,8 +277,9 @@ async def send(txs, rpc=LOCAL_RPC, sync=False, batch_size=500, batch_interval=0.
     Within a batch, accounts send concurrently, but each account sends its txs
     one by one, because the node rejects a nonce that arrives early.  Only
     ``sync`` guarantees the order when the node uses the app mempool, which
-    answers async broadcasts before checking the tx.  Pauses
-    ``batch_interval`` seconds between batches.  The pause lets the chain
+    answers async broadcasts before checking the tx.
+
+    Pauses ``batch_interval`` seconds between batches.  The pause lets the chain
     produce blocks and drain the mempool between batches, preventing the CheckTx
     flood that overwhelms the proposer and causes repeated consensus round
     timeouts.

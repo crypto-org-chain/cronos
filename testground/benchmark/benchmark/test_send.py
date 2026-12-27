@@ -51,7 +51,6 @@ class SlowNode:
                 return web.json_response(
                     {"result": {"code": 1, "log": "not sent concurrently"}}
                 )
-            await asyncio.sleep(0.05)
             if self.failures > 0:
                 self.failures -= 1
                 return web.json_response({"error": "mempool is full"})
