@@ -22,6 +22,7 @@ from .utils import DEFAULT_DENOM, LOCAL_RPC, gen_account, split, split_batch
 GAS_PRICE = 1000000000
 CHAIN_ID = 777
 CONNECTION_POOL_SIZE = 1024
+SEND_RETRY_SECONDS = 60
 TXS_DIR = "txs"
 
 Job = namedtuple(
@@ -252,34 +253,40 @@ def json_rpc_send_body(raw):
     }
 
 
-def is_nonce_gap(log: str) -> bool:
+def is_nonce_used(log: str) -> bool:
     match = re.search(r"invalid nonce; got (\d+), expected (\d+)", log)
-    return match is not None and int(match[1]) > int(match[2])
+    return match is not None and int(match[1]) < int(match[2])
 
 
-@backoff.on_predicate(backoff.expo, max_time=60, max_value=5)
-@backoff.on_exception(backoff.expo, aiohttp.ClientError, max_time=60, max_value=5)
-async def send_tx(session, raw, rpc):
-    async with session.post(rpc, json=json_rpc_send_body(raw)) as rsp:
-        data = await rsp.json()
-        if "error" in data:
-            print("send tx error, will retry,", data["error"])
-            return False
-        result = data["result"]
-        if is_nonce_gap(result["log"]):
-            # after a block, the node can ignore an account's pending txs until mined
-            print("tx nonce is too high, will retry,", result["log"])
-            return False
-        if result["code"] != 0:
-            print("tx is invalid, won't retry,", result["log"])
+@backoff.on_predicate(backoff.expo, max_time=lambda: SEND_RETRY_SECONDS, max_value=5)
+async def send_tx(session, raw, rpc) -> bool:
+    """Return whether the node has the tx.
+
+    Retries every failure: after a block, the node can reject a valid tx until the
+    account's earlier txs are mined.
+    """
+    try:
+        async with session.post(rpc, json=json_rpc_send_body(raw)) as rsp:
+            data = await rsp.json()
+    except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        print("send tx failed,", repr(err))
+        return False
+    if "error" in data:
+        print("send tx failed,", data["error"])
+        return False
+    result = data["result"]
+    if result["code"] == 0 or is_nonce_used(result["log"]):
         return True
+    print("tx rejected,", result["log"])
+    return False
 
 
-async def send_in_order(session, txs, rpc):
-    for i, raw in enumerate(txs):
+async def send_in_order(session, txs, rpc) -> bool:
+    for raw in txs:
         if not await send_tx(session, raw, rpc):
-            print(f"gave up on a tx, skip its account's next {len(txs) - i - 1} txs")
-            return
+            print("gave up on a tx, dropping its account's remaining txs")
+            return False
+    return True
 
 
 async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5):
@@ -287,7 +294,8 @@ async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5):
 
     Within a batch, accounts send concurrently, but each account sends its txs
     one by one, because the node rejects a nonce that arrives early.  This needs
-    ``broadcast_tx_sync``: an async broadcast is answered before the check.
+    ``broadcast_tx_sync``: an async broadcast is answered before the check.  When
+    a tx can't be sent, its account's later txs are dropped, as they can't pass.
 
     Pauses ``batch_interval`` seconds between batches.  The pause lets the chain
     produce blocks and drain the mempool between batches, preventing the CheckTx
@@ -298,15 +306,19 @@ async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5):
     async with aiohttp.ClientSession(
         connector=connector, json_serialize=ujson.dumps
     ) as session:
+        stopped = set()
         for i in range(0, len(txs), batch_size):
             by_sender = defaultdict(list)
             for raw in txs[i : i + batch_size]:
-                by_sender[tx_sender(raw)].append(raw)
-            await asyncio.gather(
+                sender = tx_sender(raw)
+                if sender not in stopped:
+                    by_sender[sender].append(raw)
+            sent = await asyncio.gather(
                 *(
                     send_in_order(session, account_txs, rpc)
                     for account_txs in by_sender.values()
                 )
             )
+            stopped.update(sender for sender, ok in zip(by_sender, sent) if not ok)
             if i + batch_size < len(txs) and batch_interval > 0:
                 await asyncio.sleep(batch_interval)
