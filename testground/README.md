@@ -121,7 +121,7 @@ Edit `testground/benchmark-options.json` before building or patching:
 | `tx_type` | `simple-transfer` | `simple-transfer` or `erc20-transfer` |
 | `batch_size` | `100` | Txs generated per batch |
 | `validator_generate_load` | `true` | Whether validators generate load |
-| `num_idle` | `20` | Idle blocks before stopping, after at least 12s without txs |
+| `num_idle` | `20` | Minimum idle blocks before stopping; pauses to resend txs don't count as idle |
 | `send_batch_size` | `2000` | Txs per send chunk (paced sending) |
 | `send_interval` | `0.2` | Seconds between send chunks |
 | `config_patch` | `{}` | CometBFT config.toml overrides |
@@ -129,7 +129,7 @@ Edit `testground/benchmark-options.json` before building or patching:
 | `genesis_patch` | `{}` | genesis.json overrides |
 | `node_overrides` | `{}` | Per-node overrides (see below) |
 
-**Tx sending**: Transactions are sent in paced batches to avoid flooding the mempool and stalling consensus. `send_batch_size` controls how many txs are sent per chunk, and `send_interval` is the pause between chunks. Within a chunk, accounts send concurrently, but each account sends its txs one at a time in nonce order. A tx the node doesn't accept is resent for about a minute, then its account is skipped for the rest of the run. Idle detection starts after the last tx is sent. Increase `send_interval` or decrease `send_batch_size` if you see consensus round timeouts in the node logs.
+**Tx sending**: Transactions are sent in paced batches to avoid flooding the mempool and stalling consensus. `send_batch_size` controls how many txs are sent per chunk, and `send_interval` is the pause between chunks. Within a chunk, accounts send concurrently, but each account sends its txs one at a time in nonce order. A tx the node doesn't accept is resent up to 10 times, 6s apart, then its account is skipped for the rest of the run. Idle detection starts after the last tx is sent. Increase `send_interval` or decrease `send_batch_size` if you see consensus round timeouts in the node logs.
 
 ### Per-Node Overrides (`node_overrides`)
 

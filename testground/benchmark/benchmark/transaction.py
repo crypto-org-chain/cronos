@@ -22,7 +22,7 @@ GAS_PRICE = 1000000000
 CHAIN_ID = 777
 CONNECTION_POOL_SIZE = 1024
 REQUEST_TIMEOUT = 30
-# longer than a node remembers a rejected tx (mempool.check_tx_retry_delay, 5s)
+# must exceed the node's mempool.check_tx_retry_delay (5s by default)
 RESEND_DELAY = 6
 MAX_RESENDS = 10
 TXS_DIR = "txs"
@@ -257,7 +257,8 @@ def json_rpc_send_body(raw):
 
 def node_has_tx(reply) -> bool:
     if "error" in reply:
-        # a rejected tx is forgotten before it is resent, so the node accepted this one
+        # rejected txs are forgotten before a resend, so the node accepted this one;
+        # after a lost reply this can be wrong, and the account stops at its next tx
         return bool(re.search("tx already (seen|exists in cache)", str(reply["error"])))
     nonce = re.search(
         r"invalid nonce; got (\d+), expected (\d+)", reply["result"]["log"]
@@ -267,7 +268,7 @@ def node_has_tx(reply) -> bool:
 
 
 async def send_tx(session, raw, rpc) -> bool:
-    """Return whether the node has the tx, after resending it for about a minute."""
+    """Return whether the node has the tx, after up to MAX_RESENDS resends."""
     for delay in [0] + [RESEND_DELAY] * MAX_RESENDS:
         await asyncio.sleep(delay)
         try:

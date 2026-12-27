@@ -564,8 +564,6 @@ def do_run(
     consensus_baseline = scrape_consensus_raw(_fetch_prometheus())
 
     if txs:
-        # Pacing prevents the CheckTx flood that saturates the CPU and starves the
-        # consensus goroutine, causing repeated round timeouts at the Propose step.
         sent = asyncio.run(
             transaction.send(
                 txs,
