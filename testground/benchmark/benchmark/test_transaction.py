@@ -1,21 +1,6 @@
 import pytest
-from hexbytes import HexBytes
 
-from .transaction import EthTx, build_cosmos_tx, simple_transfer_tx
-from .utils import gen_account
-
-
-def signed_transfers(count: int, options: dict) -> list[EthTx]:
-    account = gen_account(0, 1)
-    txs = [
-        simple_transfer_tx(account.address, nonce, options) for nonce in range(count)
-    ]
-    return [
-        EthTx(
-            tx, account.sign_transaction(tx).rawTransaction, HexBytes(account.address)
-        )
-        for tx in txs
-    ]
+from .transaction import gen
 
 
 # The expected txs are the output of ethermint's evmtypes.CanonicalTxBytes.
@@ -58,4 +43,5 @@ def signed_transfers(count: int, options: dict) -> list[EthTx]:
     ],
 )
 def test_build_cosmos_tx_is_canonical(count, options, expected):
-    assert build_cosmos_tx(*signed_transfers(count, options)) == expected
+    txs = gen(0, 1, count, "simple-transfer", count, tx_options=options)
+    assert txs == [expected]
