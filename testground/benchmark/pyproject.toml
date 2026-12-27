@@ -19,7 +19,6 @@ click = "^8.1.7"
 ujson = "^5.10.0"
 jsonmerge = "^1.9.2"
 
-backoff = "^2.2.1"
 cprotobuf = "^0.1.11"
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0"

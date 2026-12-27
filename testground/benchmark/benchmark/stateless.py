@@ -477,8 +477,8 @@ def generate_load(datadir: Path, global_seq: int):
     cfg = json.loads((datadir / "config.json").read_text())
     node_cfg = _resolve_node_overrides(cfg, cfg.get("node_overrides"), global_seq)
     txs = prepare_txs(node_cfg, datadir, global_seq)
-    asyncio.run(transaction.send(txs))
-    print("sent", len(txs), "txs")
+    sent = asyncio.run(transaction.send(txs))
+    print("sent", sent, "of", len(txs), "txs")
     print("wait for 20 idle blocks")
     detect_idle_halted(node_cfg["num_idle"], 20)
     dump_block_stats(sys.stdout)
@@ -569,12 +569,12 @@ def do_run(
         send_interval = node_cfg.get("send_interval", 0.2)
 
         def _send_paced():
-            asyncio.run(
+            sent = asyncio.run(
                 transaction.send(
                     txs, batch_size=chunk_size, batch_interval=send_interval
                 )
             )
-            print("sent", len(txs), "txs")
+            print("sent", sent, "of", len(txs), "txs")
 
         sender = threading.Thread(target=_send_paced, daemon=True)
         sender.start()

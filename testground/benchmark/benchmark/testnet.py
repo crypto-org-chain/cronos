@@ -117,7 +117,8 @@ def gen_txs(start, end, num_txs, nonce, batch_size, tx_type, msg_version):
 @click.option("--rpc", default=TESTNET_RPC)
 def send_txs(path, rpc):
     txs = json.loads(Path(path).read_text())
-    asyncio.run(send(txs, rpc))
+    sent = asyncio.run(send(txs, rpc))
+    print("sent", sent, "of", len(txs), "txs")
 
 
 @cli.command()

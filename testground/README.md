@@ -129,7 +129,7 @@ Edit `testground/benchmark-options.json` before building or patching:
 | `genesis_patch` | `{}` | genesis.json overrides |
 | `node_overrides` | `{}` | Per-node overrides (see below) |
 
-**Tx sending**: Transactions are sent in a background thread using paced batches to avoid flooding the mempool and stalling consensus. `send_batch_size` controls how many txs are sent per chunk, and `send_interval` is the pause between chunks. Within a chunk, accounts send concurrently, but each account sends its txs one at a time in nonce order. Increase `send_interval` or decrease `send_batch_size` if you see consensus round timeouts in the node logs.
+**Tx sending**: Transactions are sent in a background thread using paced batches to avoid flooding the mempool and stalling consensus. `send_batch_size` controls how many txs are sent per chunk, and `send_interval` is the pause between chunks. Within a chunk, accounts send concurrently, but each account sends its txs one at a time in nonce order. A temporary failure is retried for about a minute; an account that still can't send, or whose tx is invalid, is skipped for the rest of the run. Increase `send_interval` or decrease `send_batch_size` if you see consensus round timeouts in the node logs.
 
 ### Per-Node Overrides (`node_overrides`)
 

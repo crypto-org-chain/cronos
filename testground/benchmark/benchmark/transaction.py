@@ -9,7 +9,6 @@ from collections import defaultdict, namedtuple
 from pathlib import Path
 
 import aiohttp
-import backoff
 import eth_abi
 import ujson
 from eth_account._utils.legacy_transactions import Transaction
@@ -22,7 +21,8 @@ from .utils import DEFAULT_DENOM, LOCAL_RPC, gen_account, split, split_batch
 GAS_PRICE = 1000000000
 CHAIN_ID = 777
 CONNECTION_POOL_SIZE = 1024
-SEND_RETRY_SECONDS = 60
+CODE_TYPE_RETRY = 32000  # abci.CodeTypeRetry
+RETRY_DELAYS = [1, 2, 4] + [5] * 10
 TXS_DIR = "txs"
 
 Job = namedtuple(
@@ -253,49 +253,55 @@ def json_rpc_send_body(raw):
     }
 
 
-def is_nonce_used(log: str) -> bool:
-    match = re.search(r"invalid nonce; got (\d+), expected (\d+)", log)
-    return match is not None and int(match[1]) < int(match[2])
-
-
-@backoff.on_predicate(backoff.expo, max_time=lambda: SEND_RETRY_SECONDS, max_value=5)
 async def send_tx(session, raw, rpc) -> bool:
-    """Return whether the node has the tx.
+    """Return whether the node has the tx, after retrying temporary failures."""
+    reply_lost = False
+    for delay in [0, *RETRY_DELAYS]:
+        await asyncio.sleep(delay)
+        try:
+            async with session.post(rpc, json=json_rpc_send_body(raw)) as rsp:
+                data = await rsp.json()
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            print("send tx error, will retry,", repr(err))
+            reply_lost = True
+            continue
 
-    Retries every failure: after a block, the node can reject a valid tx until the
-    account's earlier txs are mined.
-    """
-    try:
-        async with session.post(rpc, json=json_rpc_send_body(raw)) as rsp:
-            data = await rsp.json()
-    except (aiohttp.ClientError, asyncio.TimeoutError) as err:
-        print("send tx failed,", repr(err))
-        return False
-    if "error" in data:
-        print("send tx failed,", data["error"])
-        return False
-    result = data["result"]
-    if result["code"] == 0 or is_nonce_used(result["log"]):
-        return True
-    print("tx rejected,", result["log"])
+        if "error" in data:
+            # the lost request got through; if it was rejected, the next tx will fail
+            if reply_lost and "tx already seen" in str(data["error"]):
+                return True
+            print("send tx error, will retry,", data["error"])
+            continue
+
+        code, log = data["result"]["code"], data["result"]["log"]
+        nonce = re.search(r"invalid nonce; got (\d+), expected (\d+)", log)
+        nonce_gap = int(nonce[1]) - int(nonce[2]) if nonce else 0
+        if code == 0 or nonce_gap < 0:
+            return True
+        # after a block, the node can ignore an account's pending txs until mined
+        if nonce_gap == 0 and code < CODE_TYPE_RETRY:
+            print("tx is invalid, won't retry,", log)
+            return False
+        print("tx is rejected for now, will retry,", log)
     return False
 
 
-async def send_in_order(session, txs, rpc) -> bool:
-    for raw in txs:
+async def send_in_order(session, txs, rpc) -> int:
+    """Return how many txs were sent before one failed."""
+    for i, raw in enumerate(txs):
         if not await send_tx(session, raw, rpc):
-            print("gave up on a tx, dropping its account's remaining txs")
-            return False
-    return True
+            print(f"stop sending from 0x{tx_sender(raw).hex()}")
+            return i
+    return len(txs)
 
 
-async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5):
-    """Send transactions to the node in rate-limited batches.
+async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5) -> int:
+    """Send txs in rate-limited batches, and return how many were sent.
 
     Within a batch, accounts send concurrently, but each account sends its txs
     one by one, because the node rejects a nonce that arrives early.  This needs
     ``broadcast_tx_sync``: an async broadcast is answered before the check.  When
-    a tx can't be sent, its account's later txs are dropped, as they can't pass.
+    a tx can't be sent, its account's later txs are skipped.
 
     Pauses ``batch_interval`` seconds between batches.  The pause lets the chain
     produce blocks and drain the mempool between batches, preventing the CheckTx
@@ -306,19 +312,23 @@ async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5):
     async with aiohttp.ClientSession(
         connector=connector, json_serialize=ujson.dumps
     ) as session:
-        stopped = set()
+        stopped, total = set(), 0
         for i in range(0, len(txs), batch_size):
             by_sender = defaultdict(list)
             for raw in txs[i : i + batch_size]:
                 sender = tx_sender(raw)
                 if sender not in stopped:
                     by_sender[sender].append(raw)
-            sent = await asyncio.gather(
+            counts = await asyncio.gather(
                 *(
                     send_in_order(session, account_txs, rpc)
                     for account_txs in by_sender.values()
                 )
             )
-            stopped.update(sender for sender, ok in zip(by_sender, sent) if not ok)
+            total += sum(counts)
+            for (sender, account_txs), count in zip(by_sender.items(), counts):
+                if count < len(account_txs):
+                    stopped.add(sender)
             if i + batch_size < len(txs) and batch_interval > 0:
                 await asyncio.sleep(batch_interval)
+        return total
