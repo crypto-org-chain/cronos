@@ -4,7 +4,7 @@ import itertools
 import multiprocessing
 import os
 import sys
-from collections import namedtuple
+from collections import defaultdict, namedtuple
 from pathlib import Path
 
 import aiohttp
@@ -229,6 +229,17 @@ def build_cosmos_tx(*txs: EthTx, msg_version="1.4", evm_denom=DEFAULT_DENOM) -> 
     ).decode()
 
 
+def tx_sender(tx: str) -> bytes:
+    """
+    return the sender of a tx built by build_cosmos_tx, whose msgs share one sender
+    """
+    raw, body, msg = cosmostx.TxRaw(), cosmostx.TxBody(), cosmostx.MsgEthereumTx()
+    raw.ParseFromString(base64.b64decode(tx))
+    body.ParseFromString(raw.body)
+    msg.ParseFromString(body.messages[0].value)
+    return msg.from_
+
+
 def json_rpc_send_body(raw, method="broadcast_tx_async"):
     return {
         "jsonrpc": "2.0",
@@ -253,24 +264,34 @@ async def async_sendtx(session, raw, rpc, sync=False):
         return True
 
 
+async def send_in_order(session, txs, rpc, sync=False):
+    for raw in txs:
+        await async_sendtx(session, raw, rpc, sync)
+
+
 async def send(txs, rpc=LOCAL_RPC, sync=False, batch_size=500, batch_interval=0.5):
     """Send transactions to the node in rate-limited batches.
 
-    Sends ``batch_size`` txs concurrently, pauses ``batch_interval`` seconds,
-    then sends the next batch.  The pause lets the chain produce blocks and
-    drain the mempool between batches, preventing the CheckTx flood that
-    overwhelms the proposer and causes repeated consensus round timeouts.
+    Within a batch, accounts send concurrently, but each account sends its txs
+    one by one, because the node rejects a nonce that arrives early.  Pauses
+    ``batch_interval`` seconds between batches.  The pause lets the chain
+    produce blocks and drain the mempool between batches, preventing the CheckTx
+    flood that overwhelms the proposer and causes repeated consensus round
+    timeouts.
     """
     connector = aiohttp.TCPConnector(limit=CONNECTION_POOL_SIZE)
     async with aiohttp.ClientSession(
         connector=connector, json_serialize=ujson.dumps
     ) as session:
         for i in range(0, len(txs), batch_size):
-            chunk = txs[i : i + batch_size]
-            tasks = [
-                asyncio.ensure_future(async_sendtx(session, raw, rpc, sync))
-                for raw in chunk
-            ]
-            await asyncio.gather(*tasks)
+            by_sender = defaultdict(list)
+            for raw in txs[i : i + batch_size]:
+                by_sender[tx_sender(raw)].append(raw)
+            await asyncio.gather(
+                *(
+                    send_in_order(session, account_txs, rpc, sync)
+                    for account_txs in by_sender.values()
+                )
+            )
             if i + batch_size < len(txs) and batch_interval > 0:
                 await asyncio.sleep(batch_interval)
