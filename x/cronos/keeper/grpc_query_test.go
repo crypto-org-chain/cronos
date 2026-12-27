@@ -5,7 +5,15 @@ import (
 
 	cronoskeeper "github.com/crypto-org-chain/cronos/x/cronos/keeper"
 	"github.com/crypto-org-chain/cronos/x/cronos/types"
+	"github.com/ethereum/go-ethereum/common"
+	ethtypes "github.com/ethereum/go-ethereum/core/types"
+	ethcrypto "github.com/ethereum/go-ethereum/crypto"
+	ethparams "github.com/ethereum/go-ethereum/params"
 	evmtypes "github.com/evmos/ethermint/x/evm/types"
+
+	sdkmath "cosmossdk.io/math"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
 // TestReplayBlockBounds exercises the DoS bounds on the public ReplayBlock
@@ -73,4 +81,39 @@ func (suite *KeeperTestSuite) TestReplayBlockBounds() {
 			}
 		})
 	}
+}
+
+func (suite *KeeperTestSuite) TestReplayBlockParentHash() {
+	const parent = int64(1)
+	parentHash := common.HexToHash("0x01")
+	evmKeeper := suite.app.EvmKeeper
+	suite.Require().NoError(evmKeeper.AddPreinstalls(suite.ctx, evmtypes.DefaultPreinstalls))
+	suite.Require().True(evmKeeper.GetAccount(suite.ctx, ethparams.HistoryStorageAddress).IsContract())
+
+	key, err := ethcrypto.GenerateKey()
+	suite.Require().NoError(err)
+	sender := sdk.AccAddress(ethcrypto.PubkeyToAddress(key.PublicKey).Bytes())
+	suite.Require().NoError(suite.MintCoins(sender, sdk.NewCoins(sdk.NewCoin(suite.evmParam.EvmDenom, sdkmath.NewInt(ethparams.Ether)))))
+
+	suite.Require().NoError(evmKeeper.EndBlock(suite.ctx.WithBlockHeight(parent).WithHeaderHash(parentHash.Bytes())))
+
+	// The contract returns the hash of the height in the calldata.
+	tx := ethtypes.MustSignNewTx(key, ethtypes.LatestSignerForChainID(evmKeeper.ChainID()), &ethtypes.LegacyTx{
+		To:       &ethparams.HistoryStorageAddress,
+		Gas:      100_000,
+		GasPrice: big.NewInt(ethparams.GWei * 1000),
+		Data:     common.BigToHash(big.NewInt(parent)).Bytes(),
+	})
+	var msg evmtypes.MsgEthereumTx
+	suite.Require().NoError(msg.FromSignedEthereumTx(tx, ethtypes.LatestSignerForChainID(evmKeeper.ChainID())))
+
+	rsp, err := suite.app.CronosKeeper.ReplayBlock(suite.ctx, &types.ReplayBlockRequest{
+		Msgs:        []*evmtypes.MsgEthereumTx{&msg},
+		BlockNumber: parent + 1,
+		BlockTime:   suite.ctx.BlockTime(),
+	})
+	suite.Require().NoError(err)
+	suite.Require().Len(rsp.Responses, 1)
+	suite.Require().Empty(rsp.Responses[0].VmError)
+	suite.Require().Equal(parentHash, common.BytesToHash(rsp.Responses[0].Ret))
 }

@@ -11,7 +11,6 @@ import aiohttp
 import backoff
 import eth_abi
 import ujson
-from eth_account._utils.legacy_transactions import Transaction
 from hexbytes import HexBytes
 
 from . import cosmostx
@@ -33,7 +32,6 @@ Job = namedtuple(
         "create_tx",
         "batch",
         "nonce",
-        "msg_version",
         "tx_options",
         "evm_denom",
     ],
@@ -72,35 +70,7 @@ TX_TYPES = {
 }
 
 
-def build_evm_msg_1_3(tx: EthTx):
-    """
-    build cronos v1.3 version of MsgEthereumTx
-    """
-    txn = Transaction.from_bytes(tx.raw)
-    return cosmostx.build_any(
-        cosmostx.MsgEthereumTx.MSG_URL,
-        cosmostx.MsgEthereumTx(
-            data=cosmostx.build_any(
-                cosmostx.LegacyTx.MSG_URL,
-                cosmostx.LegacyTx(
-                    nonce=txn.nonce,
-                    gas_price=str(txn.gasPrice),
-                    gas=txn.gas,
-                    to=txn.to.hex(),
-                    value=str(txn.value),
-                    data=txn.data,
-                    v=txn.v.to_bytes(32, byteorder="big"),
-                    r=txn.r.to_bytes(32, byteorder="big"),
-                    s=txn.s.to_bytes(32, byteorder="big"),
-                ),
-            ),
-            deprecated_hash=txn.hash().hex(),
-            from_=tx.sender,
-        ),
-    )
-
-
-def build_evm_msg_1_4(tx: EthTx):
+def build_evm_msg(tx: EthTx):
     return cosmostx.build_any(
         cosmostx.MsgEthereumTx.MSG_URL,
         cosmostx.MsgEthereumTx(
@@ -108,12 +78,6 @@ def build_evm_msg_1_4(tx: EthTx):
             raw=tx.raw,
         ),
     )
-
-
-MSG_VERSIONS = {
-    "1.3": build_evm_msg_1_3,
-    "1.4": build_evm_msg_1_4,
-}
 
 
 def _do_job(job: Job):
@@ -134,9 +98,7 @@ def _do_job(job: Job):
 
         # to keep it simple, only build batch inside the account
         txs = [
-            build_cosmos_tx(
-                *txs[start:end], msg_version=job.msg_version, evm_denom=job.evm_denom
-            )
+            build_cosmos_tx(*txs[start:end], evm_denom=job.evm_denom)
             for start, end in split_batch(len(txs), job.batch)
         ]
         acct_txs.append(txs)
@@ -151,7 +113,6 @@ def gen(
     batch: int,
     nonce: int = 0,
     start_account: int = 0,
-    msg_version: str = "1.4",
     tx_options: dict = None,
     evm_denom: str = DEFAULT_DENOM,
 ) -> [str]:
@@ -167,7 +128,6 @@ def gen(
             create_tx,
             batch,
             nonce,
-            msg_version,
             tx_options,
             evm_denom,
         )
@@ -202,23 +162,22 @@ def load(datadir: Path, global_seq: int) -> [str]:
         return ujson.load(f)
 
 
-def build_cosmos_tx(*txs: EthTx, msg_version="1.4", evm_denom=DEFAULT_DENOM) -> str:
+def build_cosmos_tx(*txs: EthTx, evm_denom=DEFAULT_DENOM) -> str:
     """
     return base64 encoded cosmos tx, support batch
     """
-    build_msg = MSG_VERSIONS[msg_version]
-    msgs = [build_msg(tx) for tx in txs]
+    msgs = [build_evm_msg(tx) for tx in txs]
     fee = sum(tx.tx["gas"] * tx.tx["gasPrice"] for tx in txs)
     gas = sum(tx.tx["gas"] for tx in txs)
     body = cosmostx.TxBody(
         messages=msgs,
         extension_options=[
-            cosmostx.build_any("/ethermint.evm.v1.ExtensionOptionsEthereumTx")
+            cosmostx.ProtoAny(type_url="/ethermint.evm.v1.ExtensionOptionsEthereumTx")
         ],
     )
     auth_info = cosmostx.AuthInfo(
         fee=cosmostx.Fee(
-            amount=[cosmostx.Coin(denom=evm_denom, amount=str(fee))],
+            amount=[cosmostx.Coin(denom=evm_denom, amount=str(fee))] if fee else [],
             gas_limit=gas,
         )
     )
