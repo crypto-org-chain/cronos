@@ -4,57 +4,49 @@ from collections import defaultdict
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from hexbytes import HexBytes
 
-from .transaction import EthTx, build_cosmos_tx, send, simple_transfer_tx
-from .utils import gen_account
+from .transaction import EthTx, build_cosmos_tx, gen, send
 
 NUM_ACCOUNTS = 3
 NUM_TXS = 3
 MSGS_PER_TX = 2
 
 
-def signed_transfer(account, nonce: int) -> EthTx:
-    tx = simple_transfer_tx(account.address, nonce, {})
-    raw = account.sign_transaction(tx).rawTransaction
-    return EthTx(tx, raw, HexBytes(account.address))
-
-
-def signed_tx(account, seq: int, msg_version: str) -> str:
-    nonces = range(seq * MSGS_PER_TX, (seq + 1) * MSGS_PER_TX)
-    return build_cosmos_tx(
-        *(signed_transfer(account, nonce) for nonce in nonces),
-        msg_version=msg_version,
-    )
+def rejected(log: str):
+    return web.json_response({"result": {"code": 1, "log": log}})
 
 
 class BarrierNode:
-    """Holds each account's first tx until all accounts have one in flight."""
+    """Answers no tx until all accounts have one in flight."""
 
     def __init__(self, txs: dict, failures: int):
         self.txs = txs
         self.failures = failures
-        self.arrived = set()
-        self.all_arrived = asyncio.Event()
+        self.in_flight = set()
+        self.all_in_flight = asyncio.Event()
         self.accepted = defaultdict(list)
 
     async def broadcast(self, request):
-        sender, seq = self.txs[(await request.json())["params"]["tx"]]
-        if sender not in self.arrived:
-            self.arrived.add(sender)
-            if len(self.arrived) == NUM_ACCOUNTS:
-                self.all_arrived.set()
-            try:
-                await asyncio.wait_for(self.all_arrived.wait(), timeout=5)
-            except asyncio.TimeoutError:
-                # an HTTP error would be retried and hide the failure
-                return web.json_response(
-                    {"result": {"code": 1, "log": "not sent concurrently"}}
-                )
-            if self.failures > 0:
-                self.failures -= 1
-                return web.json_response({"error": "mempool is full"})
-        self.accepted[sender].append(seq)
+        body = await request.json()
+        account, seq = self.txs[body["params"]["tx"]]
+        if body["method"] != "broadcast_tx_sync":
+            return rejected("answered before the check")
+        if account in self.in_flight:
+            return rejected("sent before the account's previous tx was answered")
+        self.in_flight.add(account)
+        if len(self.in_flight) == NUM_ACCOUNTS:
+            self.all_in_flight.set()
+        try:
+            await asyncio.wait_for(self.all_in_flight.wait(), timeout=5)
+        except asyncio.TimeoutError:
+            # an HTTP error would be retried and hide the failure
+            return rejected("accounts not sent concurrently")
+        finally:
+            self.in_flight.remove(account)
+        if self.failures > 0:
+            self.failures -= 1
+            return web.json_response({"error": "mempool is full"})
+        self.accepted[account].append(seq)
         return web.json_response({"result": {"code": 0, "log": ""}})
 
 
@@ -68,20 +60,26 @@ class BarrierNode:
     ],
 )
 def test_send_keeps_account_order(batch_size, failures, msg_version):
-    accounts = [gen_account(0, i + 1) for i in range(NUM_ACCOUNTS)]
-    txs = {
-        signed_tx(account, seq, msg_version): (i, seq)
-        for seq in range(NUM_TXS)
-        for i, account in enumerate(accounts)
-    }
+    txs = gen(
+        0,
+        NUM_ACCOUNTS,
+        NUM_TXS * MSGS_PER_TX,
+        "simple-transfer",
+        MSGS_PER_TX,
+        msg_version=msg_version,
+    )
 
     async def run():
-        node = BarrierNode(txs, failures)
+        # gen orders txs by nonce, then account
+        node = BarrierNode(
+            {tx: (i % NUM_ACCOUNTS, i // NUM_ACCOUNTS) for i, tx in enumerate(txs)},
+            failures,
+        )
         app = web.Application()
         app.router.add_post("/", node.broadcast)
         async with TestServer(app) as server:
             await send(
-                list(txs),
+                txs,
                 rpc=str(server.make_url("/")),
                 batch_size=batch_size,
                 batch_interval=0,
@@ -92,6 +90,5 @@ def test_send_keeps_account_order(batch_size, failures, msg_version):
 
 
 def test_build_cosmos_tx_rejects_mixed_senders():
-    txs = [signed_transfer(gen_account(0, i + 1), 0) for i in range(2)]
     with pytest.raises(ValueError, match="exactly one sender"):
-        build_cosmos_tx(*txs)
+        build_cosmos_tx(EthTx({}, b"", b"a"), EthTx({}, b"", b"b"))

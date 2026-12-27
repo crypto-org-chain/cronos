@@ -242,10 +242,10 @@ def tx_sender(tx: str) -> bytes:
     return msg.from_
 
 
-def json_rpc_send_body(raw, method="broadcast_tx_async"):
+def json_rpc_send_body(raw):
     return {
         "jsonrpc": "2.0",
-        "method": method,
+        "method": "broadcast_tx_sync",
         "params": {"tx": raw},
         "id": 1,
     }
@@ -253,9 +253,8 @@ def json_rpc_send_body(raw, method="broadcast_tx_async"):
 
 @backoff.on_predicate(backoff.expo, max_time=60, max_value=5)
 @backoff.on_exception(backoff.expo, aiohttp.ClientError, max_time=60, max_value=5)
-async def async_sendtx(session, raw, rpc, sync=False):
-    method = "broadcast_tx_sync" if sync else "broadcast_tx_async"
-    async with session.post(rpc, json=json_rpc_send_body(raw, method)) as rsp:
+async def async_sendtx(session, raw, rpc):
+    async with session.post(rpc, json=json_rpc_send_body(raw)) as rsp:
         data = await rsp.json()
         if "error" in data:
             print("send tx error, will retry,", data["error"])
@@ -266,18 +265,17 @@ async def async_sendtx(session, raw, rpc, sync=False):
         return True
 
 
-async def send_in_order(session, txs, rpc, sync=False):
+async def send_in_order(session, txs, rpc):
     for raw in txs:
-        await async_sendtx(session, raw, rpc, sync)
+        await async_sendtx(session, raw, rpc)
 
 
-async def send(txs, rpc=LOCAL_RPC, sync=False, batch_size=500, batch_interval=0.5):
+async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5):
     """Send transactions to the node in rate-limited batches.
 
     Within a batch, accounts send concurrently, but each account sends its txs
-    one by one, because the node rejects a nonce that arrives early.  Only
-    ``sync`` guarantees the order when the node uses the app mempool, which
-    answers async broadcasts before checking the tx.
+    one by one, because the node rejects a nonce that arrives early.  This needs
+    ``broadcast_tx_sync``: an async broadcast is answered before the check.
 
     Pauses ``batch_interval`` seconds between batches.  The pause lets the chain
     produce blocks and drain the mempool between batches, preventing the CheckTx
@@ -294,7 +292,7 @@ async def send(txs, rpc=LOCAL_RPC, sync=False, batch_size=500, batch_interval=0.
                 by_sender[tx_sender(raw)].append(raw)
             await asyncio.gather(
                 *(
-                    send_in_order(session, account_txs, rpc, sync)
+                    send_in_order(session, account_txs, rpc)
                     for account_txs in by_sender.values()
                 )
             )

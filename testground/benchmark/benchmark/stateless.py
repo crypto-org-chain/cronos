@@ -563,18 +563,17 @@ def do_run(
 
     if txs:
         # Send in a background thread so blocks are produced concurrently.
-        # Pacing with time.sleep prevents the CheckTx flood that saturates
-        # the CPU and starves the consensus goroutine, causing repeated
-        # round timeouts at the Propose step.
+        # Pacing prevents the CheckTx flood that saturates the CPU and starves the
+        # consensus goroutine, causing repeated round timeouts at the Propose step.
         chunk_size = node_cfg.get("send_batch_size", 2000)
         send_interval = node_cfg.get("send_interval", 0.2)
 
         def _send_paced():
-            for i in range(0, len(txs), chunk_size):
-                chunk = txs[i : i + chunk_size]
-                asyncio.run(transaction.send(chunk, batch_size=chunk_size))
-                if i + chunk_size < len(txs):
-                    time.sleep(send_interval)
+            asyncio.run(
+                transaction.send(
+                    txs, batch_size=chunk_size, batch_interval=send_interval
+                )
+            )
             print("sent", len(txs), "txs")
 
         sender = threading.Thread(target=_send_paced, daemon=True)

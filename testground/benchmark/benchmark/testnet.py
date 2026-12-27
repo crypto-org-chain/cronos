@@ -60,9 +60,7 @@ def fund(json_rpc, rpc, batch_size, start, end):
             )
             nonce += 1
         raw = build_cosmos_tx(*txs, msg_version="1.3", evm_denom=TESTNET_EVM_DENOM)
-        rsp = requests.post(
-            rpc, json=json_rpc_send_body(raw, method="broadcast_tx_sync")
-        ).json()
+        rsp = requests.post(rpc, json=json_rpc_send_body(raw)).json()
         if rsp["result"]["code"] != 0:
             print(rsp["result"]["log"])
             break
@@ -117,10 +115,9 @@ def gen_txs(start, end, num_txs, nonce, batch_size, tx_type, msg_version):
 @cli.command()
 @click.argument("path", type=str)
 @click.option("--rpc", default=TESTNET_RPC)
-@click.option("--sync/--async", default=False)
-def send_txs(path, rpc, sync):
+def send_txs(path, rpc):
     txs = json.loads(Path(path).read_text())
-    asyncio.run(send(txs, rpc, sync))
+    asyncio.run(send(txs, rpc))
 
 
 @cli.command()
