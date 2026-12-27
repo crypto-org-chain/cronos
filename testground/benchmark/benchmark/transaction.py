@@ -253,7 +253,7 @@ def json_rpc_send_body(raw):
 
 @backoff.on_predicate(backoff.expo, max_time=60, max_value=5)
 @backoff.on_exception(backoff.expo, aiohttp.ClientError, max_time=60, max_value=5)
-async def async_sendtx(session, raw, rpc):
+async def send_tx(session, raw, rpc):
     async with session.post(rpc, json=json_rpc_send_body(raw)) as rsp:
         data = await rsp.json()
         if "error" in data:
@@ -267,7 +267,7 @@ async def async_sendtx(session, raw, rpc):
 
 async def send_in_order(session, txs, rpc):
     for raw in txs:
-        await async_sendtx(session, raw, rpc)
+        await send_tx(session, raw, rpc)
 
 
 async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5):
