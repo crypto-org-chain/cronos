@@ -20,9 +20,11 @@ fi
 
 if [[ "$TESTS_TO_RUN" == "all" ]]; then
   echo "run all tests (excluding binary_compatibility)"
-  cmd="pytest --ignore=testground -vv -s --session-timeout=6000 --timeout=6000 -m 'not binary_compatibility'"
+  timeout=6000
+  marker="not binary_compatibility"
 else
   echo "run tests matching $TESTS_TO_RUN"
-  cmd="pytest --ignore=testground -vv -s --session-timeout=1800 --timeout=1800 -m '$TESTS_TO_RUN'"
+  timeout=1800
+  marker="$TESTS_TO_RUN"
 fi
-nix-shell ./integration_tests/shell.nix --run "$cmd"
+nix-shell ./integration_tests/shell.nix --run "pytest --ignore=testground -vv -s --session-timeout=$timeout --timeout=$timeout -m '$marker'"
