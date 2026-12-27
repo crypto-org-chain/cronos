@@ -3,12 +3,12 @@ import base64
 import itertools
 import multiprocessing
 import os
+import re
 import sys
-from collections import namedtuple
+from collections import defaultdict, namedtuple
 from pathlib import Path
 
 import aiohttp
-import backoff
 import eth_abi
 import ujson
 from eth_account._utils.legacy_transactions import Transaction
@@ -21,6 +21,10 @@ from .utils import DEFAULT_DENOM, LOCAL_RPC, gen_account, split, split_batch
 GAS_PRICE = 1000000000
 CHAIN_ID = 777
 CONNECTION_POOL_SIZE = 1024
+REQUEST_TIMEOUT = 30
+# must exceed the node's mempool.check_tx_retry_delay (5s by default)
+RESEND_DELAY = 6
+MAX_RESENDS = 10
 TXS_DIR = "txs"
 
 Job = namedtuple(
@@ -204,8 +208,10 @@ def load(datadir: Path, global_seq: int) -> [str]:
 
 def build_cosmos_tx(*txs: EthTx, msg_version="1.4", evm_denom=DEFAULT_DENOM) -> str:
     """
-    return base64 encoded cosmos tx, support batch
+    return base64 encoded cosmos tx, support batch of one sender's txs
     """
+    if len({tx.sender for tx in txs}) != 1:
+        raise ValueError("a cosmos tx must hold eth txs of exactly one sender")
     build_msg = MSG_VERSIONS[msg_version]
     msgs = [build_msg(tx) for tx in txs]
     fee = sum(tx.tx["gas"] * tx.tx["gasPrice"] for tx in txs)
@@ -229,48 +235,99 @@ def build_cosmos_tx(*txs: EthTx, msg_version="1.4", evm_denom=DEFAULT_DENOM) -> 
     ).decode()
 
 
-def json_rpc_send_body(raw, method="broadcast_tx_async"):
+def tx_sender(tx: str) -> bytes:
+    """
+    return the sender shared by all msgs of a tx built by build_cosmos_tx
+    """
+    raw, body, msg = cosmostx.TxRaw(), cosmostx.TxBody(), cosmostx.MsgEthereumTx()
+    raw.ParseFromString(base64.b64decode(tx))
+    body.ParseFromString(raw.body)
+    msg.ParseFromString(body.messages[0].value)
+    return msg.from_
+
+
+def json_rpc_send_body(raw):
     return {
         "jsonrpc": "2.0",
-        "method": method,
+        "method": "broadcast_tx_sync",
         "params": {"tx": raw},
         "id": 1,
     }
 
 
-@backoff.on_predicate(backoff.expo, max_time=60, max_value=5)
-@backoff.on_exception(backoff.expo, aiohttp.ClientError, max_time=60, max_value=5)
-async def async_sendtx(session, raw, rpc, sync=False):
-    method = "broadcast_tx_sync" if sync else "broadcast_tx_async"
-    async with session.post(rpc, json=json_rpc_send_body(raw, method)) as rsp:
-        data = await rsp.json()
-        if "error" in data:
-            print("send tx error, will retry,", data["error"])
-            return False
-        result = data["result"]
-        if result["code"] != 0:
-            print("tx is invalid, won't retry,", result["log"])
-        return True
+def node_has_tx(reply) -> bool:
+    if "error" in reply:
+        # rejected txs are forgotten before a resend, so the node accepted this one;
+        # after a lost reply this can be wrong, and the account stops at its next tx
+        return bool(re.search("tx already (seen|exists in cache)", str(reply["error"])))
+    nonce = re.search(
+        r"invalid nonce; got (\d+), expected (\d+)", reply["result"]["log"]
+    )
+    nonce_used = nonce is not None and int(nonce[1]) < int(nonce[2])
+    return reply["result"]["code"] == 0 or nonce_used
 
 
-async def send(txs, rpc=LOCAL_RPC, sync=False, batch_size=500, batch_interval=0.5):
-    """Send transactions to the node in rate-limited batches.
+async def send_tx(session, raw, rpc) -> bool:
+    """Return whether the node has the tx, after up to MAX_RESENDS resends."""
+    for delay in [0] + [RESEND_DELAY] * MAX_RESENDS:
+        await asyncio.sleep(delay)
+        try:
+            async with session.post(rpc, json=json_rpc_send_body(raw)) as rsp:
+                reply = await rsp.json()
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            print("send tx error,", repr(err))
+            continue
+        if node_has_tx(reply):
+            return True
+        print("tx is not accepted,", reply)
+    return False
 
-    Sends ``batch_size`` txs concurrently, pauses ``batch_interval`` seconds,
-    then sends the next batch.  The pause lets the chain produce blocks and
-    drain the mempool between batches, preventing the CheckTx flood that
-    overwhelms the proposer and causes repeated consensus round timeouts.
+
+async def send_in_order(session, txs, rpc) -> int:
+    """Return how many txs were sent before one failed."""
+    for i, raw in enumerate(txs):
+        if not await send_tx(session, raw, rpc):
+            return i
+    return len(txs)
+
+
+async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5) -> int:
+    """Send txs in rate-limited batches, and return how many were sent.
+
+    Within a batch, accounts send concurrently, but each account sends its txs
+    one by one, because the node rejects a nonce that arrives early.  This needs
+    ``broadcast_tx_sync``: an async broadcast is answered before the check.  When
+    a tx can't be sent, its account's later txs are skipped.
+
+    Pauses ``batch_interval`` seconds between batches.  The pause lets the chain
+    produce blocks and drain the mempool between batches, preventing the CheckTx
+    flood that overwhelms the proposer and causes repeated consensus round
+    timeouts.
     """
     connector = aiohttp.TCPConnector(limit=CONNECTION_POOL_SIZE)
     async with aiohttp.ClientSession(
-        connector=connector, json_serialize=ujson.dumps
+        connector=connector,
+        json_serialize=ujson.dumps,
+        timeout=aiohttp.ClientTimeout(REQUEST_TIMEOUT),
     ) as session:
+        stopped, total = set(), 0
         for i in range(0, len(txs), batch_size):
-            chunk = txs[i : i + batch_size]
-            tasks = [
-                asyncio.ensure_future(async_sendtx(session, raw, rpc, sync))
-                for raw in chunk
-            ]
-            await asyncio.gather(*tasks)
+            by_sender = defaultdict(list)
+            for raw in txs[i : i + batch_size]:
+                sender = tx_sender(raw)
+                if sender not in stopped:
+                    by_sender[sender].append(raw)
+            counts = await asyncio.gather(
+                *(
+                    send_in_order(session, account_txs, rpc)
+                    for account_txs in by_sender.values()
+                )
+            )
+            total += sum(counts)
+            for (sender, account_txs), count in zip(by_sender.items(), counts):
+                if count < len(account_txs):
+                    print(f"stop sending from 0x{sender.hex()}")
+                    stopped.add(sender)
             if i + batch_size < len(txs) and batch_interval > 0:
                 await asyncio.sleep(batch_interval)
+        return total
