@@ -3,6 +3,7 @@ import base64
 import itertools
 import multiprocessing
 import os
+import re
 import sys
 from collections import defaultdict, namedtuple
 from pathlib import Path
@@ -251,6 +252,11 @@ def json_rpc_send_body(raw):
     }
 
 
+def is_nonce_gap(log: str) -> bool:
+    match = re.search(r"invalid nonce; got (\d+), expected (\d+)", log)
+    return match is not None and int(match[1]) > int(match[2])
+
+
 @backoff.on_predicate(backoff.expo, max_time=60, max_value=5)
 @backoff.on_exception(backoff.expo, aiohttp.ClientError, max_time=60, max_value=5)
 async def send_tx(session, raw, rpc):
@@ -260,14 +266,20 @@ async def send_tx(session, raw, rpc):
             print("send tx error, will retry,", data["error"])
             return False
         result = data["result"]
+        if is_nonce_gap(result["log"]):
+            # after a block, the node can ignore an account's pending txs until mined
+            print("tx nonce is too high, will retry,", result["log"])
+            return False
         if result["code"] != 0:
             print("tx is invalid, won't retry,", result["log"])
         return True
 
 
 async def send_in_order(session, txs, rpc):
-    for raw in txs:
-        await send_tx(session, raw, rpc)
+    for i, raw in enumerate(txs):
+        if not await send_tx(session, raw, rpc):
+            print(f"gave up on a tx, skip its account's next {len(txs) - i - 1} txs")
+            return
 
 
 async def send(txs, rpc=LOCAL_RPC, batch_size=500, batch_interval=0.5):
